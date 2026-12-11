@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@angular/build": "^19.2.0",
-    "@angular/cli": "^19.2.0",
+    "@angular/cli": "^22.3.1",
     "@angular/compiler-cli": "^19.2.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
