@@ -3,7 +3,7 @@
   "private": true,
   "description": "Angular 13 build tools. The legacy package is compiled with the oldest Angular it supports, so every newer Angular can link it.",
   "devDependencies": {
-    "@angular/common": "13.4.0",
+    "@angular/common": "20.3.34",
     "@angular/compiler": "13.4.0",
     "@angular/compiler-cli": "13.4.0",
     "@angular/core": "13.4.0",
