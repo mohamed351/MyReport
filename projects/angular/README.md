@@ -12,7 +12,7 @@ Design a report in the browser, save it as a `.report.json` file, and show it in
 - **Banded layout**: report header, page header, group headers, detail, group footers, page footer and report footer.
 - **Elements**: text, data fields, lines, rectangles, images, tables, charts (bar, horizontal bar, line, area, pie, doughnut), crosstabs, barcodes (Code 128, EAN-13) and QR codes.
 - **Expressions**: `{Field}`, `{sum(Amount)}`, `{PageNumber} of {TotalPages}`, `iif(...)`, string, number and date functions, and number, currency, percent and date formats.
-- **Data**: JSON files and APIs, OData v2/v4 (with paging), or arrays you pass in.
+- **Data**: JSON files and APIs, OData v2/v4 (with paging), or arrays you pass in. For OData, the designer reads the service's `$metadata` and builds the query visually: pick fields (including fields of related entities), filters and sorting.
 - **Parameters**: bind values from your app or let users change them in the viewer.
 - **Viewer**: paging, zoom, find, bookmarks, thumbnails, print, and export to PDF (via print), HTML, CSV and `.report.json`.
 - **Self-contained styles**: scoped under `.myreport`, with no stylesheet to import and nothing leaking into your app.
@@ -140,6 +140,19 @@ Both components fill their container, so give them a height.
 - **JSON string, array or object**: used as the data directly.
 
 Request headers (for example `Authorization`) come from the report's data source settings.
+
+## Report server (ASP.NET Core)
+
+With `server`, the viewer gets the report and its rows from a [MyReport.AspNetCore](../../server) report server, which
+runs the SQL or stored procedure with its own connection strings (the browser never sees SQL or passwords):
+
+```html
+<myreport-viewer server="/myreport" path="Sales.report.json" connection="Northwind" [params]="{ Country: 'Egypt' }" style="height: 100vh" />
+```
+
+`server` is the report server URL, `path` the report on the server, `connection` a connection name it knows; `token` takes a
+token made by a server page (locked parameters, encrypted connection strings), and `headers` carries sign-in. See
+[docs/integration.md](../../docs/integration.md).
 
 ## Parameters
 

@@ -19,6 +19,8 @@ export interface MyReportDesignerElement extends HTMLElement {
   type: MyReportDataType;
   /** Parameter values: object, JSON string or query string. */
   params: Record<string, unknown> | string | null;
+  /** Request headers for the data (e.g. `{ Authorization: 'Bearer …' }`), used at run time only, never saved in the report. */
+  headers: Record<string, string> | string | null;
   /** localStorage key to autosave to / restore from. */
   persistKey: string | null;
   /** Shows a "Viewer ↗" toolbar link to this URL. */
@@ -30,8 +32,18 @@ export interface MyReportDesignerElement extends HTMLElement {
 }
 
 export interface MyReportViewerElement extends HTMLElement {
-  /** URL of the .report.json to show. */
+  /** URL of the .report.json to show; with `server`, the report's path on the server. */
   path: string | null;
+  /** A report server's URL (MyReport.AspNetCore, e.g. "/myreport"): it sends the report and runs its SQL / stored procedure. */
+  server: string | null;
+  /** Server mode: a token made by a server page (tag helper). */
+  token: string | null;
+  /** Server mode: a connection name the server knows. */
+  connection: string | null;
+  /** Server mode: a raw connection string (only if the server allows it). */
+  connectionString: string | null;
+  /** Server mode: `sqlserver` or `postgres`, for `connectionString`. */
+  provider: string | null;
   /** A report definition (object or JSON string); used when `path` is empty. */
   report: MyReportDefinition | string | null;
   /** The report's data: URL (JSON or OData), JSON string, or array/object. Empty = the report's own data source. */
@@ -40,6 +52,8 @@ export interface MyReportViewerElement extends HTMLElement {
   type: MyReportDataType;
   /** Parameter values: object, JSON string or query string. */
   params: Record<string, unknown> | string | null;
+  /** Request headers for the data (e.g. `{ Authorization: 'Bearer …' }`), used at run time only, never saved in the report. */
+  headers: Record<string, string> | string | null;
   /** Shows a "Designer" toolbar link to this URL. */
   designerUrl: string | null;
   /** Shows the Open button for local .report.json files (default true). */

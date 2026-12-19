@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import type { Band, ReportElement } from '../../model/types';
-import { BAND_LABELS, FOOTER_TYPES, contentWidth, createElement, createTable, orderedBands } from '../../model/defaults';
+import { BAND_LABELS, FOOTER_TYPES, contentWidth, createElement, createTable, defaultBackground, orderedBands } from '../../model/defaults';
+import { BG_OBJECT_FIT, backgroundBox, resolveImage } from '../../engine/images';
+import { SafeImagePipe } from './safe-image.pipe';
 import { createColumn } from '../../engine/table';
 import { createBarcode, createChart, createCrosstab, createQr, type FieldRef } from '../../model/factories';
 import { DesignerStore } from '../designer.store';
@@ -36,7 +38,7 @@ export function elementFromPayload(p: DragPayload, band: Band, x: number, y: num
 @Component({
   selector: 'rpt-canvas',
   standalone: true,
-  imports: [ElementBoxComponent],
+  imports: [ElementBoxComponent, SafeImagePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="canvas-scroll" (pointerdown)="onBackgroundDown($event)">
@@ -64,6 +66,21 @@ export function elementFromPayload(p: DragPayload, band: Band, x: number, y: num
                 (drop)="onDrop($event, band)"
                 (pointerdown)="onBodyDown($event, band)"
               >
+                @if (bg(); as b) {
+                  <!-- The page background, cut band by band as if the bands were stacked on the page, to place fields on it. -->
+                  <div class="band-bg" [style.opacity]="b.opacity">
+                    <img
+                      alt=""
+                      [src]="b.src | safeImage"
+                      [style.left.px]="b.left"
+                      [style.top.px]="b.top - (bandOffsets().get(band.id) ?? 0)"
+                      [style.width.px]="b.w"
+                      [style.height.px]="b.h"
+                      [style.object-fit]="b.fit"
+                      [style.transform]="b.rotation ? 'rotate(' + b.rotation + 'deg)' : null"
+                    />
+                  </div>
+                }
                 @for (el of band.elements; track el.id) {
                   <rpt-element
                     [el]="el"
@@ -99,6 +116,41 @@ export class CanvasComponent {
 
   protected readonly width = computed(() => contentWidth(this.store.report().page));
   protected readonly bands = computed(() => orderedBands(this.store.report()).filter((b) => b.visible));
+  /** Each band's distance from the top of the page when the bands are stacked (for the background). */
+  protected readonly bandOffsets = computed(() => {
+    const m = new Map<string, number>();
+    let y = this.store.report().page.marginTop;
+    for (const b of this.bands()) {
+      m.set(b.id, y);
+      y += b.height;
+    }
+    return m;
+  });
+
+  /** The page background as shown behind the bands (null when off or hidden in the designer). */
+  protected readonly bg = computed(() => {
+    const r = this.store.report();
+    const b = { ...defaultBackground(), ...r.background };
+    if (!b.enabled || !b.image || b.showInDesigner === false) return null;
+    const rows = this.store.data().rows;
+    const ctx = { row: rows[0], rows, allRows: rows, pageRows: rows, rowNumber: 1, pageNumber: 1, totalPages: 1, reportName: r.name, params: this.store.params(), root: this.store.data().root };
+    const src = resolveImage(b.image, ctx);
+    if (!src) return null;
+    const W = r.page.width;
+    const H = r.page.height;
+    const box = backgroundBox(W, H, b.rotation ?? 0, b.fit);
+    return {
+      src,
+      w: box.w,
+      h: box.h,
+      left: (W - box.w) / 2 - r.page.marginLeft,
+      top: (H - box.h) / 2,
+      fit: BG_OBJECT_FIT[b.fit] ?? 'cover',
+      rotation: b.rotation ?? 0,
+      opacity: Math.min(1, b.opacity ?? 1) * 0.55, // dimmed so the fields stay readable
+    };
+  });
+
   protected readonly totalHeight = computed(() => this.bands().reduce((h, b) => h + b.height + BAND_TITLE_H + 6, 0));
 
   protected isSelected(el: ReportElement): boolean {

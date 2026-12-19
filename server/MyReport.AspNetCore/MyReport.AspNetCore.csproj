@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>MyReport.AspNetCore</RootNamespace>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <PackageId>MyReport.AspNetCore</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>Mohamed Ali</Authors>
+    <Description>MyReport engine and report server for ASP.NET Core 8 and 9: runs .report.json reports on the server (SQL Server, PostgreSQL, stored procedures, JSON, OData), serves them to the MyReport viewer (Angular, React, Web Components) and renders them as HTML. Includes MVC / Razor Pages tag helpers.</Description>
+    <PackageTags>report;reporting;report-server;viewer;aspnetcore;mvc;sql-server;stored-procedure</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\desktop\MyReport.Core\MyReport.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The viewer (elements-my-report, built by `npm run build:elements`) travels inside the DLL and is served at {base}/viewer.js. -->
+  <ItemGroup Condition="Exists('..\..\dist\elements\myreport-elements.js')">
+    <EmbeddedResource Include="..\..\dist\elements\myreport-elements.js" LogicalName="MyReport.AspNetCore.myreport-elements.js" Link="wwwroot\myreport-elements.js" />
+  </ItemGroup>
+</Project>

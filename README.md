@@ -13,12 +13,18 @@ It ships as four npm packages from one codebase, so it works in Angular, React, 
 
 Each package has its own README with the full API.
 
+On the server, **[`MyReport.AspNetCore`](server)** (NuGet, ASP.NET Core 8 and 9) runs the same reports with SQL Server,
+PostgreSQL and stored procedures, keeps connection strings on the server, renders HTML, and adds MVC / Razor Pages tag
+helpers and a report-server API that the viewers above connect to with `server="/myreport"`. See
+**[docs/integration.md](docs/integration.md)**.
+
 ## Features
 
 - **Banded layout**: report header, page header, group headers, detail, group footers, page footer and report footer.
 - **Elements**: text, data fields, lines, rectangles, images, tables, charts (bar, horizontal bar, line, area, pie, doughnut), crosstabs, barcodes (Code 128, EAN-13) and QR codes.
 - **Expressions**: `{Field}`, `{sum(Amount)}`, `Page {PageNumber} of {TotalPages}`, `iif(...)`, string, number and date functions, and number, currency, percent and date formats.
-- **Data**: JSON files and APIs, OData v2/v4 (with `nextLink` paging), or arrays you pass in.
+- **Data**: JSON files and APIs, OData v2/v4 (with `nextLink` paging), or arrays you pass in. Through the report server: SQL Server and PostgreSQL, SQL text or stored procedures.
+- **Pictures**: uploaded, URLs, fields or parameters holding base64, hex or database bytes (`varbinary`, `image`, `bytea`); rotate them 0/45/90/180/270°. Page backgrounds rotate too, with opacity, front/behind layer, and "not printed" for pre-printed forms.
 - **Parameters**: pass values from your app or let users change them in the viewer's parameter bar.
 - **Viewer**: paging, zoom, find, bookmarks, thumbnails, print, and export to PDF (via print), HTML, CSV and `.report.json`.
 - **Templates**: a sales sample, a blank report, and 80 mm / 58 mm receipt layouts for thermal printers.
@@ -62,6 +68,9 @@ projects/
 src/                Demo app (designer and viewer)
 public/samples/     Sample data: orders.json, receipt.json
 scripts/            Build scripts for the elements and legacy packages
+server/             MyReport.AspNetCore (ASP.NET Core 8/9 engine, report server, MVC tag helpers) and an MVC sample
+desktop/            Windows designer (WinForms) and MyReport.Core, the .NET engine shared with the server
+docs/               Integration guide, SQL endpoint
 ```
 
 The Angular library is the source of truth. The other three packages build on top of it.

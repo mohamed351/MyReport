@@ -26,7 +26,82 @@ export function parseHeaders(text: string): Record<string, string> {
   return h;
 }
 
-export const hasSource = (ds: DataSourceDef) => !!(ds.url.trim() || (ds.type === 'json' && ds.inline.trim()));
+/** Host-supplied headers: an object, or "Name: value" lines. Empty values are left out. */
+export function toHeaders(value: Record<string, unknown> | string | null | undefined): Record<string, string> {
+  if (!value) return {};
+  const raw = typeof value === 'string' ? parseHeaders(value) : value;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) if (v != null && v !== '') out[k] = String(v);
+  return out;
+}
+
+export const hasSource = (ds: DataSourceDef) =>
+  ds.type === 'sql' ? !!(ds.url.trim() && ds.query?.trim()) : !!(ds.url.trim() || (ds.type === 'json' && ds.inline.trim()));
+
+// ── SQL: named queries run by a server ───────────────────────────────────────────────────────────────────────
+// The browser never sends SQL. It sends the name of a query the server keeps and the parameter values; the server
+// binds the values as parameters (never into the SQL text), so a value like  x' OR 1=1 --  is only ever a value.
+//   GET  <url>                                   → [{ name, title?, parameters: [{ name, type }] }]
+//   POST <url>  { query, parameters: {…} }       → rows: [...]  or  { rows: [...] }
+
+/** A query the server offers, as listed by GET <url>. */
+export interface SqlQueryInfo {
+  name: string;
+  title?: string;
+  parameters: { name: string; type: string }[];
+}
+
+/** "Name = value" (or "Name: value") lines → { Name: value }. Values are plain text; the server converts them. */
+export function parseQueryParams(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*@?([A-Za-z_][\w]*)\s*[=:]\s*(.*?)\s*$/.exec(line);
+    if (m) out[m[1]] = m[2];
+  }
+  return out;
+}
+
+async function errorText(res: Response, url: string): Promise<string> {
+  // RFC 7807 problem details ({ title, detail, errors }) or plain text, when the server says why
+  let reason = '';
+  try {
+    const body = await res.text();
+    try {
+      const p = JSON.parse(body);
+      reason = p.detail || (p.errors ? Object.values(p.errors).flat().join(' ') : '') || p.title || '';
+    } catch {
+      reason = body.slice(0, 300);
+    }
+  } catch {
+    /* no body */
+  }
+  return `HTTP ${res.status} ${res.statusText}${reason ? ': ' + reason : ''} — ${url}`;
+}
+
+/** The queries a SQL endpoint offers (GET <url>). */
+export async function listSqlQueries(url: string, headers: Record<string, string> = {}, signal?: AbortSignal): Promise<SqlQueryInfo[]> {
+  const res = await fetch(url.trim(), { headers: { Accept: 'application/json', ...headers }, signal });
+  if (!res.ok) throw new Error(await errorText(res, url));
+  const json = await res.json();
+  const list = Array.isArray(json) ? json : json?.queries ?? json?.value;
+  if (!Array.isArray(list)) throw new Error(`The endpoint did not return a list of queries — ${url}`);
+  return list.map((q: any) => ({ name: String(q.name), title: q.title ?? undefined, parameters: Array.isArray(q.parameters) ? q.parameters : [] }));
+}
+
+async function loadSql(ds: DataSourceDef, headers: Record<string, string>, signal?: AbortSignal): Promise<Row[]> {
+  const url = ds.url.trim();
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ query: ds.query?.trim() ?? '', parameters: parseQueryParams(ds.queryParams ?? '') }),
+    signal,
+  });
+  if (!res.ok) throw new Error(await errorText(res, url));
+  const json: any = await res.json();
+  const rows = Array.isArray(json) ? json : json?.rows ?? json?.value;
+  if (!Array.isArray(rows)) throw new Error(`The endpoint did not return rows — ${url}`);
+  return rows;
+}
 
 export function buildODataUrl(ds: DataSourceDef): string {
   let base = ds.url.trim().replace(/\/+$/, '');
@@ -72,14 +147,22 @@ function extractArray(data: unknown, path: string, onWarn: (w: string) => void =
   throw new Error(path ? `No array found at "${path}"` : 'Data is not an array or object');
 }
 
-export async function loadData(ds: DataSourceDef, signal?: AbortSignal): Promise<LoadResult> {
-  const headers = parseHeaders(ds.headers);
+/**
+ * Loads the data source's rows. `extraHeaders` come from the host page at run time (e.g. a sign-in token) and are
+ * never saved in the report; they win over the report's own headers.
+ */
+export async function loadData(ds: DataSourceDef, signal?: AbortSignal, extraHeaders: Record<string, string> = {}): Promise<LoadResult> {
+  const headers = { ...parseHeaders(ds.headers), ...extraHeaders };
   let rows: Row[];
   let requestUrl = '';
   let warning: string | undefined;
   let root: unknown;
 
-  if (ds.type === 'json') {
+  if (ds.type === 'sql') {
+    requestUrl = ds.url.trim();
+    rows = await loadSql(ds, headers, signal);
+    root = rows;
+  } else if (ds.type === 'json') {
     let data: unknown;
     if (ds.inline.trim()) {
       try {
@@ -142,25 +225,6 @@ export function inferFields(rows: Row[]): FieldInfo[] {
   return [...types].map(([name, type]) => ({ name, type: type ?? 'string' }));
 }
 
-/** Lists entity sets from an OData service ($metadata XML, falling back to the JSON service document). */
-export async function loadODataEntitySets(serviceUrl: string, headersText: string): Promise<string[]> {
-  const base = serviceUrl.trim().replace(/\/+$/, '');
-  const headers = parseHeaders(headersText);
-  try {
-    const res = await fetch(base + '/$metadata', { headers: { Accept: 'application/xml', ...headers } });
-    if (res.ok) {
-      const xml = new DOMParser().parseFromString(await res.text(), 'application/xml');
-      const sets = [...xml.getElementsByTagNameNS('*', 'EntitySet')].map((n) => n.getAttribute('Name') ?? '').filter(Boolean);
-      if (sets.length) return sets;
-    }
-  } catch {
-    /* fall through */
-  }
-  const doc = await fetchJson(base, headers);
-  const list: any[] = doc.value ?? doc.d?.EntitySets ?? [];
-  return list.map((x) => (typeof x === 'string' ? x : x.name ?? x.url)).filter(Boolean);
-}
-
 export interface DetectedSource {
   dataSource: DataSourceDef;
   /** Human-readable summary of what was detected. */
@@ -201,4 +265,66 @@ export async function detectDataSource(rawUrl: string, headers = ''): Promise<De
     dataSource: { ...base, type: 'odata', url },
     note: `OData · ${Array.isArray(rows) ? rows.length : 1} rows${json['@odata.nextLink'] ? ' (more pages will be fetched)' : ''}`,
   };
+}
+
+// ── Report server (MyReport.AspNetCore) ─────────────────────────────────────────────────────────────────────
+// The server keeps the report, the SQL and the connection; the browser names the report (or carries a token a server
+// page made) and sends parameter values.
+//   POST <url>/data  { report?, token?, connection?, connectionString?, provider?, parameters, includeDefinition }
+//                  → { report?, rows, fields, root?, parameters, warning? }
+
+/** Where and what a viewer asks a report server for. */
+export interface ServerSource {
+  /** The report server's base URL, e.g. "/myreport" or "https://reports.example.com/myreport". */
+  url: string;
+  /** The report's path on the server, e.g. "Sales/Orders.report.json". */
+  report?: string;
+  /** A token made by a server page (tag helper): it names the report and connection, and may lock parameters. */
+  token?: string;
+  /** A connection name the server knows. */
+  connection?: string;
+  /** A raw connection string (only if the server allows it; prefer a name or a token). */
+  connectionString?: string;
+  /** sqlserver | postgres, for connectionString. */
+  provider?: string;
+}
+
+export interface ServerLoadResult extends LoadResult {
+  /** The report's layout (when asked for with includeDefinition). */
+  report?: unknown;
+  /** The parameter values the server used. */
+  parameters?: Record<string, unknown>;
+  /** Values the server fixed (a token's locked parameters, server rules): shown, not editable. */
+  locked?: Record<string, unknown>;
+}
+
+/** Runs a report on a report server and returns its rows (and, the first time, its layout). */
+export async function loadFromServer(
+  s: ServerSource,
+  parameters: Record<string, unknown>,
+  includeDefinition: boolean,
+  signal?: AbortSignal,
+  headers: Record<string, string> = {},
+): Promise<ServerLoadResult> {
+  const url = s.url.trim().replace(/\/+$/, '') + '/data';
+  const body = {
+    report: s.report || undefined,
+    token: s.token || undefined,
+    connection: s.connection || undefined,
+    connectionString: s.connectionString || undefined,
+    provider: s.provider || undefined,
+    parameters,
+    includeDefinition,
+  };
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) throw new Error(await errorText(res, url));
+  const json: any = await res.json();
+  const rows: Row[] = Array.isArray(json?.rows) ? json.rows : [];
+  const fields: FieldInfo[] = Array.isArray(json?.fields) && json.fields.length ? json.fields : inferFields(rows);
+  return { rows, fields, requestUrl: url, warning: json?.warning ?? undefined, root: json?.root ?? rows, report: json?.report ?? undefined, parameters: json?.parameters, locked: json?.locked ?? {} };
 }

@@ -1,0 +1,20 @@
+@model IReadOnlyList<ReportInfo>
+@{ ViewData["Title"] = "Reports"; }
+<h2>Reports on this server</h2>
+<table>
+    <tr><th>Report</th><th>Path</th><th>Parameters</th><th>Open</th></tr>
+    @foreach (var r in Model)
+    {
+        <tr>
+            <td>@r.Name</td>
+            <td><code>@r.Path</code></td>
+            <td>@string.Join(", ", r.Parameters.Select(p => "@" + p.Name))</td>
+            <td>
+                <a href="/myreport/view/@r.Path?connection=Northwind">Viewer</a> ·
+                <a href="/myreport/render/@r.Path?connection=Northwind">HTML</a> ·
+                <a href="/myreport/export/csv?report=@r.Path&connection=Northwind">CSV</a>
+            </td>
+        </tr>
+    }
+</table>
+<p><a asp-action="Export" asp-route-format="csv" asp-route-country="Egypt">Export Egypt orders as CSV (IReportEngine from a controller)</a></p>

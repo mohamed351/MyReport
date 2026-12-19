@@ -1,0 +1,28 @@
+@model IReadOnlyList<ReportInfo>
+@{ ViewData["Title"] = "Reports"; }
+<h1>Reports</h1>
+<p class="lead">The <code>.report.json</code> files in the <code>Reports</code> folder. Their rows come from <code>OrderRepository</code>
+    (your C# code or EF Core), filtered on the server by the report's parameters.</p>
+<div class="cards">
+    @foreach (var r in Model)
+    {
+        <section class="card">
+            <h2>@r.Name</h2>
+            <p class="muted"><code>@r.Path</code></p>
+            <p>Parameters: @(r.Parameters.Count == 0 ? "none" : string.Join(", ", r.Parameters.Select(p => "@" + p.Name)))</p>
+            <div class="actions">
+                <a class="button primary" asp-action="Viewer" asp-route-report="@r.Path">View</a>
+                <a class="button" asp-action="Print" asp-route-report="@r.Path">Server HTML</a>
+                <a class="button" asp-action="Export" asp-route-report="@r.Path" asp-route-format="csv">CSV</a>
+                <a class="button" asp-controller="Designer" asp-action="Index" asp-route-report="@r.Path">Design</a>
+            </div>
+        </section>
+    }
+</div>
+<h2>Also in this example</h2>
+<ul>
+    <li><a asp-action="Viewer" asp-route-report="SalesByCountry.report.json" asp-route-country="Egypt" asp-route-minAmount="100">Egypt, orders of 100 or more</a>: parameters from a URL.</li>
+    <li><a asp-action="FromCode">Built in code</a>: a saved report changed in C# (title, watermark) before it runs.</li>
+    <li><a href="/myreport/view/SalesByCountry.report.json">/myreport/view/…</a>: the report server's own full-page viewer.</li>
+    <li><a href="/api/orders?country=USA">/api/orders</a>: the JSON the web designer designs against.</li>
+</ul>

@@ -40,6 +40,16 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
             </select>
           </div>
         </label>
+        <label class="prop-row"><span>Rotate</span>
+          <div class="prop-value">
+            <select [ngModel]="'' + (e.rotation ?? 0)" (ngModelChange)="set(setRotation(+$event))">
+              @for (a of [0, 45, 90, 180, 270]; track a) {
+                <option [value]="'' + a">{{ a }}°</option>
+              }
+            </select>
+          </div>
+        </label>
+        <p class="hint">A field works too: <code>{{ '{' }}Photo{{ '}' }}</code> shows a URL, base64 text or a database image column.</p>
       </section>
     }
     @if (isText() || isCode()) {
@@ -266,6 +276,7 @@ export class ElementPropsComponent {
   protected setText = (v: string) => (e: ReportElement) => (e.text = v);
   protected setDash = (v: 'solid' | 'dashed' | 'dotted') => (e: ReportElement) => (e.dash = v === 'solid' ? undefined : v);
   protected setFit = (v: 'contain' | 'cover' | 'fill') => (e: ReportElement) => (e.imageFit = v);
+  protected setRotation = (v: number) => (e: ReportElement) => (e.rotation = v ? v : undefined);
   protected setVisible = (v: string) => (e: ReportElement) => (e.visibleWhen = v || undefined);
   protected setGrow = (v: boolean) => (e: ReportElement) => (e.canGrow = v);
   protected setFormatKind = (v: FormatKind) => (e: ReportElement) => (e.format.kind = v);

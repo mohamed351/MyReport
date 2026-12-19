@@ -6,10 +6,12 @@ import {
   HostListener,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -155,7 +157,7 @@ const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3];
                 @for (pg of doc().pages; track pg.index) {
                   <button class="thumb" [class.on]="pg.index === current()" (click)="goTo(pg.index)">
                     <div class="thumb-page" [style.zoom]="thumbScale()">
-                      <rpt-page-view [page]="pg" [settings]="settings()" [watermark]="watermark()" [background]="background()" [watermarkText]="doc().watermarkText" />
+                      <rpt-page-view [page]="pg" [settings]="settings()" [watermark]="watermark()" [background]="background()" [watermarkText]="doc().watermarkText" [backgroundImage]="doc().backgroundImage" [watermarkImage]="doc().watermarkImage" />
                     </div>
                     <span>{{ pg.index + 1 }}</span>
                   </button>
@@ -182,6 +184,8 @@ const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3];
                 [watermark]="watermark()"
                 [background]="background()"
                 [watermarkText]="doc().watermarkText"
+                [backgroundImage]="doc().backgroundImage"
+                [watermarkImage]="doc().watermarkImage"
                 [highlights]="highlightSet()"
                 [active]="activeKey()"
               />
@@ -245,7 +249,11 @@ export class ViewerComponent {
   protected readonly settings = computed(() => this.store.report().page);
   protected readonly watermark = computed(() => ({ ...defaultWatermark(), ...this.store.report().watermark }));
   protected readonly background = computed(() => ({ ...defaultBackground(), ...this.store.report().background }));
-  protected readonly parameters = computed(() => (this.store.report().parameters ?? []).filter((p) => p.name));
+  /** Parameters the user can set: a report server can lock some (their values still apply). */
+  protected readonly parameters = computed(() => {
+    const locked = Object.keys(this.store.lockedParams()).map((k) => k.toLowerCase());
+    return (this.store.report().parameters ?? []).filter((p) => p.name && !locked.includes(p.name.toLowerCase()));
+  });
 
   protected readonly doc = computed(() => buildDocument(this.store.report(), this.store.data().rows, this.store.params(), this.store.data().root));
   protected readonly pageCount = computed(() => this.doc().pages.length);
@@ -286,7 +294,19 @@ export class ViewerComponent {
     Object.fromEntries(Object.entries(this.store.params()).map(([k, v]) => [k, v == null ? '' : String(v)])),
   );
 
+  /** The parameter names the draft was made for: a newly loaded report (path, server) resets the draft to its values. */
+  private draftFor = '';
+
   constructor() {
+    effect(() => {
+      const names = this.parameters().map((p) => p.name).join('|');
+      const ps = this.store.params();
+      untracked(() => {
+        if (names === this.draftFor) return;
+        this.draftFor = names;
+        this.draft.set(Object.fromEntries(Object.entries(ps).map(([k, v]) => [k, v == null ? '' : String(v)])));
+      });
+    });
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
       const el = this.scroll().nativeElement;
@@ -547,9 +567,9 @@ const EXPORT_CSS = `
 *{box-sizing:border-box}body{margin:0;background:#e6e8eb;font-family:'Segoe UI',Arial,sans-serif}
 .viewer-pages{display:flex;flex-direction:column;align-items:center;gap:20px;padding:24px}
 .rpt-page{position:relative;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25);overflow:hidden;flex-shrink:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.rpt-bg{position:absolute;inset:0;width:100%;height:100%;object-position:center}
+.rpt-bg-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none}.rpt-bg-layer img{position:absolute;max-width:none}
 .rpt-watermark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;z-index:5}
 .rpt-watermark span{white-space:nowrap;line-height:1}
 rpt-page-view{display:block}
-@media print{body{background:#fff}.viewer-pages{padding:0;gap:0;display:block}.rpt-page{box-shadow:none;break-after:page}.rpt-page:last-child{break-after:auto}}
+@media print{.rpt-noprint{display:none!important}body{background:#fff}.viewer-pages{padding:0;gap:0;display:block}.rpt-page{box-shadow:none;break-after:page}.rpt-page:last-child{break-after:auto}}
 `;

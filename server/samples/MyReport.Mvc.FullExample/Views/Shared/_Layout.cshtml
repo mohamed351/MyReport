@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · MyReport MVC example</title>
+    <link rel="stylesheet" href="~/site.css" asp-append-version="true" />
+</head>
+<body class="@(ViewData["Full"] is true ? "full" : "")">
+    <header class="top">
+        <a class="brand" asp-controller="Home" asp-action="Index">MyReport <span>MVC example</span></a>
+        <nav>
+            <a asp-controller="Home" asp-action="Index">Reports</a>
+            <a asp-controller="Home" asp-action="Viewer">Viewer</a>
+            <a asp-controller="Home" asp-action="Print">Server HTML</a>
+            <a asp-controller="Home" asp-action="FromCode">Built in code</a>
+            <a asp-controller="Designer" asp-action="Index">Designer</a>
+        </nav>
+    </header>
+    <main>@RenderBody()</main>
+</body>
+</html>

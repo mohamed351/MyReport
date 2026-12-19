@@ -1,0 +1,27 @@
+﻿@model ReportFilter
+@* A normal MVC form: its values become the report's parameters (@Country, @MinAmount). *@
+<form method="get" class="filter">
+    <label>Report
+        <select asp-for="Report">
+            <option value="SalesByCountry.report.json">Sales by Country</option>
+            <option value="OrdersList.report.json">Orders List</option>
+        </select>
+    </label>
+    <label>Country
+        <select name="Country">
+            <option value="">All countries</option>
+            @foreach (var c in Model.Countries)
+            {
+                <option value="@c" selected="@(c == Model.Country)">@c</option>
+            }
+        </select>
+    </label>
+    <label>Minimum amount
+        <input type="number" name="MinAmount" value="@Model.MinAmount" min="0" step="50" />
+    </label>
+    <button type="submit" class="primary">Show</button>
+    <span class="spacer"></span>
+    <a class="button" asp-action="Export" asp-route-report="@Model.Report" asp-route-country="@Model.Country" asp-route-minAmount="@Model.MinAmount" asp-route-format="csv">CSV</a>
+    <a class="button" asp-action="Export" asp-route-report="@Model.Report" asp-route-country="@Model.Country" asp-route-minAmount="@Model.MinAmount" asp-route-format="html">HTML file</a>
+    <a class="button" asp-controller="Designer" asp-action="Index" asp-route-report="@Model.Report">Design</a>
+</form>

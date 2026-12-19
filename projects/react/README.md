@@ -11,7 +11,7 @@ Design a report in the browser, save it as a `.report.json` file, and show it in
 
 - **Banded layout**: report header, page header, group headers, detail, group footers, page footer and report footer.
 - **Elements**: text, data fields, lines, rectangles, images, tables, charts, crosstabs, barcodes and QR codes.
-- **Data**: JSON files and APIs, OData v2/v4 (with paging), or arrays you pass in.
+- **Data**: JSON files and APIs, OData v2/v4 (with paging), or arrays you pass in. For OData, the designer reads the service's `$metadata` and builds the query visually: pick fields (including fields of related entities), filters and sorting.
 - **Viewer**: paging, zoom, find, bookmarks, thumbnails, parameters, print, and export to PDF (via print), HTML, CSV and `.report.json`.
 - **Works anywhere React does**: React 17, 18 and 19, Vite, Create React App and Next.js (SSR-safe).
 
@@ -80,8 +80,9 @@ Both components fill their container, so give them a height.
 | `path` | `string` | URL of the `.report.json` to show. |
 | `report` | `object \| string` | A report to show (object or JSON). Used when `path` is empty. |
 | `datasource` | `string \| array \| object` | The report's data. See [Data](#data). |
-| `type` | `'json' \| 'odata'` | How a `datasource` URL is read. Default `json`. |
+| `type` | `'json' \| 'odata'` | How a `datasource` URL is read. Default `json`. (SQL sources are set up in the report; see [SQL data source](#sql-data-source).) |
 | `params` | `object \| string` | Parameter values. See [Parameters](#parameters). |
+| `headers` | `object` | Request headers for the data, e.g. `{ Authorization: 'Bearer ' + token }`. Used at run time only, never saved in the report. |
 | `designerUrl` | `string` | Shows a "Designer" toolbar link to this URL. |
 | `allowOpen` | `boolean` | Shows the toolbar Open button. Default `true`. |
 | `onLoaded` | `(report) => void` | The report has loaded. |
@@ -107,6 +108,7 @@ Both components fill their container, so give them a height.
 | `path` | `string` | URL of a `.report.json` to open. |
 | `report` | `object \| string` | A report to open. Used when `path` is empty. |
 | `datasource`, `type`, `params` | | Same as the viewer: data to design against. |
+| `headers` | `object` | Request headers for the data (e.g. a sign-in token); never saved in the report. |
 | `persistKey` | `string` | `localStorage` key to autosave to, and to restore from when nothing else is given. |
 | `viewerUrl` | `string` | Shows a "Viewer ↗" toolbar link to this URL. |
 | `download` | `boolean` | Whether **Save** downloads a `.report.json`. Default `true`. `onSave` fires either way. |
@@ -149,7 +151,53 @@ export default function ReportPage() {
 - **URL with `type="odata"`**: an OData v2/v4 service root or entity-set URL. The report's entity set, `$select`, `$filter`, `$orderby`, `$expand` and `$top` still apply, and `nextLink` paging is followed.
 - **JSON string, array or object**: used as the data directly.
 
-Request headers (for example `Authorization`) come from the report's data source settings.
+Request headers come from the report's data source settings and from the `headers` prop. Use the prop for anything
+secret, such as the signed-in user's token: it is sent with every data request but never saved in the report.
+
+### SQL data source
+
+A browser can't connect to a database, so the SQL source calls a server endpoint that runs **named queries**. The
+SQL is written on the server only; the report stores the query's name and its parameter values. The server binds the
+values as parameters (never into the SQL text), so it is not open to SQL injection: `x' OR 1=1 --` is just a value.
+
+In the designer, choose **Data source → SQL**, enter the endpoint URL, click **Load queries**, pick a query and fill in
+its parameter values (`From = {@From}` links a report parameter). In the app:
+
+```tsx
+<MyReportViewer path="/reports/sales.report.json" headers={{ Authorization: `Bearer ${token}` }} params={{ From: '2026-01-01' }} />
+```
+
+The endpoint must answer:
+
+| Request | Body | Response |
+|---|---|---|
+| `GET <url>` | | `[{ "name": "SalesByDay", "title": "Sales by day", "parameters": [{ "name": "From", "type": "date" }] }]` |
+| `POST <url>` | `{ "query": "SalesByDay", "parameters": { "From": "2026-01-01" } }` | `{ "rows": [ … ] }` or `[ … ]` |
+
+Parameter values arrive as text; the server converts them to each parameter's type and rejects what doesn't fit.
+On the server:
+
+- keep the SQL in code or configuration, looked up by name; refuse unknown names;
+- add every value as a typed parameter (`SqlParameter`, `$1`, `?`…), never by string concatenation;
+- check the user's permission, add tenant/user filters on the server, and cap the number of rows;
+- run the queries as a database login that can only read.
+
+An ASP.NET Core example (named queries, typed `SqlParameter`s, rolled-back transaction):
+[docs/sql-endpoint.md](https://github.com/mohamed351/MyReport/blob/main/docs/sql-endpoint.md).
+
+## Report server (ASP.NET Core)
+
+With `server`, the viewer gets the report and its rows from a [MyReport.AspNetCore](../../server) report server, which
+runs the SQL or stored procedure with its own connection strings (the browser never sees SQL or passwords):
+
+```tsx
+<MyReportViewer server="/myreport" path="Sales.report.json" connection="Northwind" params={{ Country: 'Egypt' }}
+                headers={{ Authorization: `Bearer ${token}` }} style={{ height: '100vh' }} />
+```
+
+`server` is the report server URL, `path` the report on the server, `connection` a connection name it knows; `token` takes a
+token made by a server page or API (locked parameters, encrypted connection strings). See
+[docs/integration.md](../../docs/integration.md).
 
 ## Parameters
 

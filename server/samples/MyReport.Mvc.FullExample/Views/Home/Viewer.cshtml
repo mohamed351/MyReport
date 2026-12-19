@@ -1,0 +1,6 @@
+@model ReportFilter
+@{ ViewData["Title"] = "Viewer"; ViewData["Full"] = true; }
+<partial name="_Filter" model="Model" />
+@* The interactive viewer. Rows come from the report server (/myreport/data), which runs the report on the
+   server with OnRunning filling in the data: the browser never sees a connection string or SQL. *@
+<myreport-viewer asp-report="@Model.Report" asp-params="Model.Parameters()" asp-height="calc(100vh - 118px)" />

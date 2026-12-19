@@ -9,4 +9,5 @@ export { overrideDataSource, type DataOverride } from './lib/ui/designer.store';
 export * from './lib/model/types';
 export { newReport, sampleReport, emptyDataSource } from './lib/model/defaults';
 export { receiptReport } from './lib/model/factories';
-export { loadData, detectDataSource, type LoadResult, type FieldInfo } from './lib/engine/dataSources';
+export { loadData, detectDataSource, loadFromServer, type LoadResult, type FieldInfo, type ServerSource, type ServerLoadResult } from './lib/engine/dataSources';
+export { toImageSrc, resolveImage, backgroundBox } from './lib/engine/images';

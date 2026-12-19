@@ -28,6 +28,11 @@ interface CommonProps {
   type?: MyReportDataType;
   /** Parameter values: object, JSON string, or query string (`Country=Egypt&Year=2024`). */
   params?: MyReportParams | null;
+  /**
+   * Request headers for the report's data, e.g. `{ Authorization: 'Bearer ' + token }` for an API behind sign-in.
+   * Used at run time only, never saved in the report; a new value is used by the next data load.
+   */
+  headers?: Record<string, string> | null;
   /** Fires with the report once it is loaded from `path` / `report`. */
   onLoaded?: (report: MyReportDefinition) => void;
   /** Fires with a message when the report (or the viewer's data) could not be loaded. */
@@ -53,6 +58,19 @@ export interface MyReportDesignerProps extends CommonProps {
 }
 
 export interface MyReportViewerProps extends CommonProps {
+  /**
+   * A report server's URL (MyReport.AspNetCore: app.MapMyReport("/myreport")). Then `path` is the report's path on the server,
+   * which runs its SQL / stored procedure with its own connections.
+   */
+  server?: string;
+  /** Server mode: a token made by a server page. */
+  token?: string;
+  /** Server mode: a connection name the server knows, e.g. "Northwind". */
+  connection?: string;
+  /** Server mode: a raw connection string (refused unless the server allows it). */
+  connectionString?: string;
+  /** Server mode: `sqlserver` or `postgres`, for `connectionString`. */
+  provider?: string;
   /** Shows a "Designer" toolbar link to this URL. */
   designerUrl?: string;
   /** Shows the Open button for local .report.json files (default true). */
@@ -134,6 +152,7 @@ export const MyReportDesigner = forwardRef<HTMLElement, MyReportDesignerProps>(f
       datasource: p.datasource ?? null,
       type: p.type ?? 'json',
       params: p.params ?? null,
+      headers: p.headers ?? null,
       persistKey: p.persistKey ?? null,
       viewerUrl: p.viewerUrl ?? null,
       download: p.download ?? true,
@@ -155,8 +174,14 @@ export const MyReportViewer = forwardRef<HTMLElement, MyReportViewerProps>(funct
       datasource: p.datasource ?? null,
       type: p.type ?? 'json',
       params: p.params ?? null,
+      headers: p.headers ?? null,
       designerUrl: p.designerUrl ?? null,
       allowOpen: p.allowOpen ?? true,
+      server: p.server ?? null,
+      token: p.token ?? null,
+      connection: p.connection ?? null,
+      connectionString: p.connectionString ?? null,
+      provider: p.provider ?? null,
     },
     { loaded: p.onLoaded, loadError: p.onLoadError, dataLoaded: p.onDataLoaded },
     p,

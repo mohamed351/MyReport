@@ -1,0 +1,6 @@
+@model ReportRequest
+@{ ViewData["Title"] = "Built in code"; }
+<h1>A report changed in code</h1>
+<p class="lead">HomeController.FromCode loads <code>OrdersList.report.json</code>, changes its title, adds a watermark and
+    sets <code>MinAmount = 500</code>, then renders it here.</p>
+<div class="paper">@await Html.MyReportHtmlAsync(Model)</div>

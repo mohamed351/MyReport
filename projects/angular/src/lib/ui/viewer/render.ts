@@ -2,6 +2,7 @@ import type { ElementStyle, ReportDefinition, ReportElement } from '../../model/
 import { defaultBackground, defaultWatermark } from '../../model/defaults';
 import { contextFor, paginate, type PlacedElement } from '../../engine/renderer';
 import { evaluate, getPath, renderTemplate, truthy, type EvalContext, type Row } from '../../engine/expressions';
+import { resolveImage } from '../../engine/images';
 import type { TableRenderData } from '../../engine/table';
 import type { ParamValues } from '../../engine/parameters';
 
@@ -45,6 +46,10 @@ export interface ViewDocument {
   bookmarks: Bookmark[];
   rowCount: number;
   watermarkText: string;
+  /** The background picture, {@Param} / {root.x} filled in and base64 / bytes turned into a data: URL. */
+  backgroundImage: string;
+  /** The watermark picture, resolved the same way. */
+  watermarkImage: string;
 }
 
 const NO_FORMAT = { kind: 'none', decimals: 0, currency: '' } as const;
@@ -79,7 +84,8 @@ function tableData(item: PlacedElement, ctx: EvalContext): TableRenderData | und
 
 function evaluateItem(key: string, it: PlacedElement, ctx: EvalContext, lastValue: Map<string, string>): ViewItem {
   let el: ReportElement = it.el;
-  let content = ['line', 'rect', 'table', 'chart'].includes(el.kind) ? '' : renderTemplate(el.text, ctx, el.format);
+  // Images: a URL, a file, base64 text or bytes from the data (a database image column), turned into something <img> shows.
+  let content = ['line', 'rect', 'table', 'chart'].includes(el.kind) ? '' : el.kind === 'image' ? resolveImage(el.text, ctx) : renderTemplate(el.text, ctx, el.format);
 
   const opts = el.fieldOptions;
   if (opts && (el.kind === 'text' || el.kind === 'field')) {
@@ -157,5 +163,7 @@ export function buildDocument(report: ReportDefinition, rows: Row[], params: Par
     bookmarks,
     rowCount: layout.reduce((n, p) => n + p.rows.length, 0),
     watermarkText: renderTemplate(wm.text, ctx, NO_FORMAT),
+    backgroundImage: resolveImage(bg.image, ctx),
+    watermarkImage: resolveImage(wm.image, ctx),
   };
 }

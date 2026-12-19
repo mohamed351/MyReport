@@ -1,0 +1,29 @@
+@model string
+@{ ViewData["Title"] = "Designer"; ViewData["Full"] = true; }
+<div class="filter">
+    <strong>Designing <code>@Model</code></strong>
+    <span id="status" class="muted">Changes are saved to the server's Reports folder when you press Save.</span>
+    <span class="spacer"></span>
+    <a class="button" asp-controller="Home" asp-action="Viewer" asp-route-report="@Model">Open in viewer</a>
+</div>
+@* The web designer (same script as the viewer). It opens the report from this app and designs against /api/orders. *@
+<myreport-designer id="designer"
+                   path="/designer/report/@Model"
+                   datasource="/api/orders"
+                   type="json"
+                   download="false"
+                   brand="MyReport"
+                   style="display:block;height:calc(100vh - 118px)"></myreport-designer>
+<script src="/myreport/viewer.js"></script>
+<script>
+    const status = document.getElementById('status');
+    document.getElementById('designer').addEventListener('save', async (e) => {
+        status.textContent = 'Saving…';
+        const res = await fetch('/designer/report/@Model', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(e.detail),
+        });
+        status.textContent = res.ok ? 'Saved ' + new Date().toLocaleTimeString() : 'Not saved: ' + await res.text();
+    });
+</script>

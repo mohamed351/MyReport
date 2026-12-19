@@ -1,0 +1,7 @@
+@model ReportFilter
+@{ ViewData["Title"] = "Server HTML"; }
+<partial name="_Filter" model="Model" />
+<p class="muted">Rendered on the server: plain HTML and CSS, no JavaScript. Press Ctrl+P to print or save as PDF.</p>
+<div class="paper">
+    @await Html.MyReportHtmlAsync(new ReportRequest { ReportPath = Model.Report, Parameters = Model.Parameters() })
+</div>

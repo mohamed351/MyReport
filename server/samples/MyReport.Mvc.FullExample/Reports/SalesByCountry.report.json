@@ -1,0 +1,1156 @@
+{
+  "version": 1,
+  "name": "Sales by Country",
+  "page": {
+    "width": 794,
+    "height": 1123,
+    "marginTop": 38,
+    "marginBottom": 38,
+    "marginLeft": 38,
+    "marginRight": 38
+  },
+  "dataSource": {
+    "type": "json",
+    "url": "app:orders",
+    "inline": "",
+    "dataPath": "",
+    "headers": "",
+    "entitySet": "",
+    "select": "",
+    "filter": "",
+    "orderby": "",
+    "expand": "",
+    "maxRows": 5000,
+    "query": "",
+    "queryParams": ""
+  },
+  "groups": [
+    {
+      "id": "grp_1a28f20780d219891",
+      "field": "Country",
+      "direction": "asc"
+    }
+  ],
+  "sort": [
+    {
+      "field": "OrderDate",
+      "direction": "asc"
+    }
+  ],
+  "bands": [
+    {
+      "id": "band_1a28f20780310636",
+      "type": "reportHeader",
+      "height": 150,
+      "visible": true,
+      "elements": [
+        {
+          "id": "el_1a28f2078086c977",
+          "kind": "rect",
+          "x": 0,
+          "y": 0,
+          "w": 718,
+          "h": 64,
+          "text": "",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "#eef4ff",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 1,
+            "borderColor": "#2563eb",
+            "radius": 10,
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f207808787bb",
+          "kind": "text",
+          "x": 16,
+          "y": 8,
+          "w": 460,
+          "h": 30,
+          "text": "Sales by Country",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 22,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f2937",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f20780885888",
+          "kind": "field",
+          "x": 16,
+          "y": 38,
+          "w": 460,
+          "h": 18,
+          "text": "{iif(@Country = \"\", \"All countries\", @Country)} · orders of {@MinAmount} or more",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 11,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#6b7280",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f20780890f24",
+          "kind": "field",
+          "x": 540,
+          "y": 20,
+          "w": 162,
+          "h": 24,
+          "text": "Printed {Today}",
+          "format": {
+            "kind": "date",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 11,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#2563eb",
+            "background": "#ffffff",
+            "align": "center",
+            "vAlign": "middle",
+            "borderWidth": 1,
+            "borderColor": "#2563eb",
+            "radius": 12,
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f207809ab3a1",
+          "kind": "rect",
+          "x": 0,
+          "y": 78,
+          "w": 230,
+          "h": 62,
+          "text": "",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "#f8f9fb",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 4,
+            "borderColor": "#2563eb",
+            "borderSides": "left",
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f20780cbb9dc",
+          "kind": "text",
+          "x": 14,
+          "y": 84,
+          "w": 210,
+          "h": 18,
+          "text": "ORDERS",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#6b7280",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f20780cc38cb",
+          "kind": "field",
+          "x": 14,
+          "y": 104,
+          "w": 210,
+          "h": 30,
+          "text": "{count()}",
+          "format": {
+            "kind": "number",
+            "decimals": 0,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 20,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f2937",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f20780ddaf32",
+          "kind": "rect",
+          "x": 244,
+          "y": 78,
+          "w": 230,
+          "h": 62,
+          "text": "",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "#f8f9fb",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 4,
+            "borderColor": "#2563eb",
+            "borderSides": "left",
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f20780defa51",
+          "kind": "text",
+          "x": 258,
+          "y": 84,
+          "w": 210,
+          "h": 18,
+          "text": "TOTAL SALES",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#6b7280",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f20780df1265",
+          "kind": "field",
+          "x": 258,
+          "y": 104,
+          "w": 210,
+          "h": 30,
+          "text": "{sum(Amount)}",
+          "format": {
+            "kind": "currency",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 20,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f2937",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f20780d1024bd",
+          "kind": "rect",
+          "x": 488,
+          "y": 78,
+          "w": 230,
+          "h": 62,
+          "text": "",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "#f8f9fb",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 4,
+            "borderColor": "#2563eb",
+            "borderSides": "left",
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f20780d11ae59",
+          "kind": "text",
+          "x": 502,
+          "y": 84,
+          "w": 210,
+          "h": 18,
+          "text": "AVERAGE ORDER",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#6b7280",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f20780d123385",
+          "kind": "field",
+          "x": 502,
+          "y": 104,
+          "w": 210,
+          "h": 30,
+          "text": "{avg(Amount)}",
+          "format": {
+            "kind": "currency",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 20,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f2937",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "band_1a28f20780627125",
+      "type": "pageHeader",
+      "height": 30,
+      "visible": true,
+      "elements": [
+        {
+          "id": "el_1a28f20780d139b52",
+          "kind": "text",
+          "x": 0,
+          "y": 4,
+          "w": 70,
+          "h": 24,
+          "text": "Order #",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f2937",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 2,
+            "borderColor": "#1f2937",
+            "borderSides": "bottom",
+            "padding": 4
+          }
+        },
+        {
+          "id": "el_1a28f20780d1537a7",
+          "kind": "text",
+          "x": 70,
+          "y": 4,
+          "w": 90,
+          "h": 24,
+          "text": "Date",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f2937",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 2,
+            "borderColor": "#1f2937",
+            "borderSides": "bottom",
+            "padding": 4
+          }
+        },
+        {
+          "id": "el_1a28f20780d17291e",
+          "kind": "text",
+          "x": 160,
+          "y": 4,
+          "w": 170,
+          "h": 24,
+          "text": "Customer",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f2937",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 2,
+            "borderColor": "#1f2937",
+            "borderSides": "bottom",
+            "padding": 4
+          }
+        },
+        {
+          "id": "el_1a28f20780d1974e1",
+          "kind": "text",
+          "x": 330,
+          "y": 4,
+          "w": 150,
+          "h": 24,
+          "text": "Product",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f2937",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 2,
+            "borderColor": "#1f2937",
+            "borderSides": "bottom",
+            "padding": 4
+          }
+        },
+        {
+          "id": "el_1a28f20780d1b8189",
+          "kind": "text",
+          "x": 480,
+          "y": 4,
+          "w": 60,
+          "h": 24,
+          "text": "Qty",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f2937",
+            "background": "transparent",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 2,
+            "borderColor": "#1f2937",
+            "borderSides": "bottom",
+            "padding": 4
+          }
+        },
+        {
+          "id": "el_1a28f20780d1dcd42",
+          "kind": "text",
+          "x": 540,
+          "y": 4,
+          "w": 84,
+          "h": 24,
+          "text": "Unit price",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f2937",
+            "background": "transparent",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 2,
+            "borderColor": "#1f2937",
+            "borderSides": "bottom",
+            "padding": 4
+          }
+        },
+        {
+          "id": "el_1a28f20780d1fa969",
+          "kind": "text",
+          "x": 624,
+          "y": 4,
+          "w": 94,
+          "h": 24,
+          "text": "Amount",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f2937",
+            "background": "transparent",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 2,
+            "borderColor": "#1f2937",
+            "borderSides": "bottom",
+            "padding": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "band_1a28f20780639ef6",
+      "type": "detail",
+      "height": 24,
+      "visible": true,
+      "elements": [
+        {
+          "id": "el_1a28f20780d14c560",
+          "kind": "field",
+          "x": 0,
+          "y": 0,
+          "w": 70,
+          "h": 24,
+          "text": "{OrderID}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 1,
+            "borderColor": "#d5dbe5",
+            "borderSides": "bottom",
+            "padding": 4
+          },
+          "dash": "dotted"
+        },
+        {
+          "id": "el_1a28f20780d169e75",
+          "kind": "field",
+          "x": 70,
+          "y": 0,
+          "w": 90,
+          "h": 24,
+          "text": "{OrderDate}",
+          "format": {
+            "kind": "date",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 1,
+            "borderColor": "#d5dbe5",
+            "borderSides": "bottom",
+            "padding": 4
+          },
+          "dash": "dotted"
+        },
+        {
+          "id": "el_1a28f20780d18f23c",
+          "kind": "field",
+          "x": 160,
+          "y": 0,
+          "w": 170,
+          "h": 24,
+          "text": "{Customer}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 1,
+            "borderColor": "#d5dbe5",
+            "borderSides": "bottom",
+            "padding": 4
+          },
+          "dash": "dotted"
+        },
+        {
+          "id": "el_1a28f20780d1a9ef1",
+          "kind": "field",
+          "x": 330,
+          "y": 0,
+          "w": 150,
+          "h": 24,
+          "text": "{Product}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 1,
+            "borderColor": "#d5dbe5",
+            "borderSides": "bottom",
+            "padding": 4
+          },
+          "dash": "dotted"
+        },
+        {
+          "id": "el_1a28f20780d1c6e4e",
+          "kind": "field",
+          "x": 480,
+          "y": 0,
+          "w": 60,
+          "h": 24,
+          "text": "{Quantity}",
+          "format": {
+            "kind": "number",
+            "decimals": 0,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 1,
+            "borderColor": "#d5dbe5",
+            "borderSides": "bottom",
+            "padding": 4
+          },
+          "dash": "dotted"
+        },
+        {
+          "id": "el_1a28f20780d1e3f49",
+          "kind": "field",
+          "x": 540,
+          "y": 0,
+          "w": 84,
+          "h": 24,
+          "text": "{UnitPrice}",
+          "format": {
+            "kind": "currency",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 1,
+            "borderColor": "#d5dbe5",
+            "borderSides": "bottom",
+            "padding": 4
+          },
+          "dash": "dotted"
+        },
+        {
+          "id": "el_1a28f20780d207fed",
+          "kind": "field",
+          "x": 624,
+          "y": 0,
+          "w": 94,
+          "h": 24,
+          "text": "{Amount}",
+          "format": {
+            "kind": "currency",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 1,
+            "borderColor": "#d5dbe5",
+            "borderSides": "bottom",
+            "padding": 4
+          },
+          "dash": "dotted"
+        }
+      ]
+    },
+    {
+      "id": "band_1a28f20780649b0c",
+      "type": "pageFooter",
+      "height": 30,
+      "visible": true,
+      "elements": [
+        {
+          "id": "el_1a28f20780d27a4c2",
+          "kind": "field",
+          "x": 0,
+          "y": 4,
+          "w": 718,
+          "h": 24,
+          "text": "{ReportName}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#6b7280",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 1,
+            "borderColor": "#d5dbe5",
+            "borderSides": "top",
+            "padding": 4
+          }
+        },
+        {
+          "id": "el_1a28f20780e28ec53",
+          "kind": "field",
+          "x": 418,
+          "y": 4,
+          "w": 300,
+          "h": 24,
+          "text": "Page {PageNumber} of {TotalPages}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#6b7280",
+            "background": "transparent",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "band_1a28f20780655b5f",
+      "type": "reportFooter",
+      "height": 90,
+      "visible": true,
+      "elements": [
+        {
+          "id": "el_1a28f20780e29728b",
+          "kind": "text",
+          "x": 0,
+          "y": 16,
+          "w": 420,
+          "h": 64,
+          "text": "Notes: amounts include tax. Contact sales@example.com with any questions about this report.",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 11,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#6b7280",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "top",
+            "borderWidth": 1,
+            "borderColor": "#9ca3af",
+            "radius": 6,
+            "padding": 8
+          },
+          "dash": "dashed"
+        },
+        {
+          "id": "el_1a28f20780e2a47a9",
+          "kind": "rect",
+          "x": 458,
+          "y": 16,
+          "w": 260,
+          "h": 64,
+          "text": "",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "#2563eb",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "radius": 10,
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f20780e2b5c79",
+          "kind": "text",
+          "x": 474,
+          "y": 22,
+          "w": 228,
+          "h": 18,
+          "text": "GRAND TOTAL",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#dbe7ff",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 2
+          }
+        },
+        {
+          "id": "el_1a28f20780e2ce463",
+          "kind": "field",
+          "x": 474,
+          "y": 40,
+          "w": 228,
+          "h": 34,
+          "text": "{sum(Amount)}",
+          "format": {
+            "kind": "currency",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 22,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#ffffff",
+            "background": "transparent",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "band_1a28f20780d22dbb3",
+      "type": "groupHeader",
+      "height": 36,
+      "visible": true,
+      "groupId": "grp_1a28f20780d219891",
+      "elements": [
+        {
+          "id": "el_1a28f20780d23de69",
+          "kind": "field",
+          "x": 0,
+          "y": 8,
+          "w": 718,
+          "h": 26,
+          "text": "{Country}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 13,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f2937",
+            "background": "#eef4ff",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 4,
+            "borderColor": "#2563eb",
+            "borderSides": "left",
+            "padding": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "band_1a28f20780d24970d",
+      "type": "groupFooter",
+      "height": 34,
+      "visible": true,
+      "groupId": "grp_1a28f20780d219891",
+      "elements": [
+        {
+          "id": "el_1a28f20780d25fa30",
+          "kind": "field",
+          "x": 330,
+          "y": 4,
+          "w": 210,
+          "h": 24,
+          "text": "{count()} orders in {Country}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": false,
+            "italic": true,
+            "underline": false,
+            "color": "#6b7280",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 4
+          }
+        },
+        {
+          "id": "el_1a28f20780d262f0f",
+          "kind": "field",
+          "x": 540,
+          "y": 4,
+          "w": 178,
+          "h": 24,
+          "text": "{sum(Amount)}",
+          "format": {
+            "kind": "currency",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 12,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 1,
+            "borderColor": "#1f2937",
+            "borderSides": "top bottom",
+            "padding": 4
+          }
+        }
+      ]
+    }
+  ],
+  "parameters": [
+    {
+      "name": "Country",
+      "label": "Country",
+      "type": "string",
+      "defaultValue": "",
+      "options": ""
+    },
+    {
+      "name": "MinAmount",
+      "label": "Minimum amount",
+      "type": "number",
+      "defaultValue": "0",
+      "options": ""
+    }
+  ]
+}

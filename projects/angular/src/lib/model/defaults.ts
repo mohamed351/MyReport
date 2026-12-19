@@ -135,6 +135,8 @@ export const emptyDataSource = (): DataSourceDef => ({
   expand: '',
   top: null,
   maxRows: 5000,
+  query: '',
+  queryParams: '',
 });
 
 export const defaultPage = (): PageSettings => ({

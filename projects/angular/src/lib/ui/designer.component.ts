@@ -24,6 +24,7 @@ import { ViewerComponent } from './viewer/viewer.component';
 import { BandedTableDialogComponent } from './designer/banded-table-dialog.component';
 import { PropertiesPanelComponent } from './properties/properties-panel.component';
 import { parseParams, parseReport } from './inputs';
+import { toHeaders } from '../engine/dataSources';
 
 /**
  * The report designer.
@@ -109,6 +110,11 @@ export class MyReportDesignerComponent {
   readonly type = input<DataSourceType | null | undefined>('json');
   /** Parameter values (object, JSON string or query string `a=1&b=2`). */
   readonly params = input<Record<string, unknown> | string | null | undefined>(null);
+  /**
+   * Request headers for the data (object or "Name: value" lines), e.g. `{ Authorization: 'Bearer …' }`.
+   * Used at run time only, never saved in the report.
+   */
+  readonly headers = input<Record<string, unknown> | string | null | undefined>(null);
   /** localStorage key to autosave the report to (and restore from when no path/report is given). */
   readonly persistKey = input<string | null | undefined>(null);
   /** Shows a "Viewer ↗" link in the toolbar pointing at this URL. */
@@ -175,6 +181,7 @@ export class MyReportDesignerComponent {
 
     effect(() => this.store.dataOverride.set(this.datasource() == null || this.datasource() === '' ? null : { source: this.datasource(), type: this.type() === 'odata' ? 'odata' : 'json' }));
     effect(() => this.store.externalParams.set(parseParams(this.params())));
+    effect(() => this.store.requestHeaders.set(toHeaders(this.headers())));
 
     // Report changes → (reportChange)
     let first = true;

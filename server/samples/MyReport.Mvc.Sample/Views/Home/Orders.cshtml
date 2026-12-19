@@ -1,0 +1,6 @@
+@{ ViewData["Title"] = "Orders"; }
+@* The connection string is encrypted into the token; MinAmount is locked: the user can't change it. *@
+<myreport-viewer asp-report="OrdersSql.report.json"
+                 asp-connection="Northwind"
+                 asp-locked-params="new { MinAmount = 100 }"
+                 asp-height="calc(100vh - 80px)" />

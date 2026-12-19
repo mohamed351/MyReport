@@ -123,7 +123,27 @@ import { ImagePickerComponent } from './image-picker.component';
       <h4>Background image</h4>
       <label class="check"><input type="checkbox" [ngModel]="b.enabled" (ngModelChange)="setBg('enabled', $event)" /> Page background</label>
       @if (b.enabled) {
-        <rpt-image-picker [value]="b.image" placeholder="https://…/letterhead.png" (valueChange)="setBg('image', $event)" />
+        <rpt-image-picker [value]="b.image" placeholder="https://…/letterhead.png or {@Logo}" (valueChange)="setBg('image', $event)" />
+        <p class="hint">
+          Upload a file (kept inside the report), a URL, or a parameter: <code>{{ '{' }}&#64;Logo{{ '}' }}</code> with a URL or base64 value
+          passed at run time.
+        </p>
+        <div class="prop-row"><span>Rotate</span>
+          <div class="prop-value bg-rotate">
+            <button class="small" title="Turn left 90°" (click)="turnBg(-90)">⟲</button>
+            @for (a of angles; track a) {
+              <button class="small" [class.on]="(b.rotation ?? 0) === a" (click)="setBg('rotation', a || undefined)">{{ a }}°</button>
+            }
+            <button class="small" title="Turn right 90°" (click)="turnBg(90)">⟳</button>
+            <input type="number" step="1" title="Any angle" [ngModel]="b.rotation ?? 0" (ngModelChange)="setAngle($event)" />
+          </div>
+        </div>
+        <label class="prop-row"><span>Opacity</span>
+          <div class="prop-value">
+            <input type="range" min="0.05" max="1" step="0.01" [ngModel]="b.opacity ?? 1" (ngModelChange)="setBg('opacity', +$event >= 1 ? undefined : +$event)" />
+            <span class="muted">{{ ((b.opacity ?? 1) * 100).toFixed(0) }}%</span>
+          </div>
+        </label>
         <div class="grid2">
           <label class="prop-row"><span>Fit</span>
             <div class="prop-value">
@@ -143,8 +163,22 @@ import { ImagePickerComponent } from './image-picker.component';
               </select>
             </div>
           </label>
+          <label class="prop-row"><span>Layer</span>
+            <div class="prop-value">
+              <select [ngModel]="b.layer ?? 'behind'" (ngModelChange)="setBg('layer', $event === 'behind' ? undefined : $event)">
+                <option value="behind">Behind the report</option>
+                <option value="front">In front (frame, stamp)</option>
+              </select>
+            </div>
+          </label>
         </div>
-        <p class="hint">Fills the whole sheet behind everything (e.g. a letterhead). For a see-through mark, use Watermark.</p>
+        <label class="check"><input type="checkbox" [ngModel]="b.print !== false" (ngModelChange)="setBg('print', $event ? undefined : false)" /> Print the picture</label>
+        <label class="check"><input type="checkbox" [ngModel]="b.showInDesigner !== false" (ngModelChange)="setBg('showInDesigner', $event ? undefined : false)" /> Show it in the designer</label>
+        <p class="hint">
+          A letterhead fills the sheet behind everything. For <strong>pre-printed paper</strong> (cheques, bills of lading), untick
+          <em>Print the picture</em>: the scan helps you place the fields, but only the fields print. Rotate 90° to fit a landscape
+          scan on a portrait page.
+        </p>
       }
     </section>
   `,
@@ -192,7 +226,25 @@ export class ReportExtrasComponent {
     if (v != null && Number.isFinite(v)) this.setWm(k, Math.max(min, v));
   }
 
+  protected readonly angles = [0, 45, 90, 180, 270];
+
   protected setBg<K extends keyof PageBackground>(k: K, v: PageBackground[K]): void {
-    this.store.update((r) => (r.background = { ...defaultBackground(), ...r.background, [k]: v }));
+    this.store.update((r) => {
+      const b: PageBackground = { ...defaultBackground(), ...r.background, [k]: v };
+      if (v === undefined) delete b[k]; // defaults are left out of the file
+      r.background = b;
+    });
+  }
+
+  protected turnBg(delta: number): void {
+    const cur = this.background().rotation ?? 0;
+    this.setAngle((((cur + delta) % 360) + 360) % 360);
+  }
+
+  protected setAngle(v: number | null): void {
+    const a = Number(v);
+    if (!Number.isFinite(a)) return;
+    const n = ((a % 360) + 360) % 360;
+    this.setBg('rotation', n === 0 ? undefined : n);
   }
 }

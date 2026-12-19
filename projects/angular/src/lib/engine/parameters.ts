@@ -65,7 +65,7 @@ function substitute(text: string, params: ParamValues, encode: boolean): string 
 
 /**
  * Applies parameters to a data source: `{@Country}` in the URL (URL-encoded), OData options,
- * headers and array path. Pasted JSON is left alone (it contains braces of its own).
+ * headers, array path and SQL parameter values. Pasted JSON is left alone (it contains braces of its own).
  */
 export function applyParamsToDataSource(ds: DataSourceDef, params: ParamValues): DataSourceDef {
   return {
@@ -78,6 +78,8 @@ export function applyParamsToDataSource(ds: DataSourceDef, params: ParamValues):
     expand: substitute(ds.expand, params, false),
     headers: substitute(ds.headers, params, false),
     dataPath: substitute(ds.dataPath, params, false),
+    // values only: the server binds them as parameters, the query name stays as written
+    queryParams: substitute(ds.queryParams ?? '', params, false),
   };
 }
 

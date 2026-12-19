@@ -1,6 +1,6 @@
 {
   "name": "elements-my-report",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MyReport designer and viewer as framework-free Web Components: <myreport-designer> and <myreport-viewer>.",
   "keywords": [
     "web-components",

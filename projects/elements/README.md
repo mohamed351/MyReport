@@ -11,7 +11,7 @@ Use them with Vue, Svelte, Blazor, ASP.NET, PHP, plain HTML or any other stack. 
 
 - **Banded layout**: report header, page header, group headers, detail, group footers, page footer and report footer.
 - **Elements**: text, data fields, lines, rectangles, images, tables, charts, crosstabs, barcodes and QR codes.
-- **Data**: JSON files and APIs, OData v2/v4 (with paging), or arrays you pass in.
+- **Data**: JSON files and APIs, OData v2/v4 (with paging), or arrays you pass in. For OData, the designer reads the service's `$metadata` and builds the query visually: pick fields (including fields of related entities), filters and sorting.
 - **Viewer**: paging, zoom, find, bookmarks, thumbnails, parameters, print, and export to PDF (via print), HTML, CSV and `.report.json`.
 - **One file**: a single self-contained script (about 145 kB gzipped) with scoped styles and no CSS to import.
 
@@ -146,6 +146,22 @@ In Vue, tell the compiler these are custom elements: `compilerOptions.isCustomEl
 - **JSON string, array or object**: used as the data directly.
 
 Request headers (for example `Authorization`) come from the report's data source settings.
+
+## Report server (ASP.NET Core)
+
+With `server`, the viewer gets the report and its rows from a [MyReport.AspNetCore](../../server) report server, which
+runs the SQL or stored procedure with its own connection strings (the browser never sees SQL or passwords). The server
+also serves this script at `/myreport/viewer.js`:
+
+```html
+<myreport-viewer server="/myreport" path="Sales.report.json" connection="Northwind"
+                 params='{"Country":"Egypt"}' style="display:block;height:100vh"></myreport-viewer>
+<script src="/myreport/viewer.js"></script>
+```
+
+Attributes: `server`, `path` (the report on the server), `connection`, `token` (made by a server page: locked parameters,
+encrypted connection strings), `connection-string` and `provider` (only if the server allows them). See
+[docs/integration.md](../../docs/integration.md).
 
 ## Parameters
 

@@ -1,7 +1,7 @@
 import { Injectable, computed, effect, signal, untracked } from '@angular/core';
 import type { Band, DataSourceDef, DataSourceType, ReportDefinition, ReportElement } from '../model/types';
 import { newReport } from '../model/defaults';
-import { hasSource, loadData, type FieldInfo } from '../engine/dataSources';
+import { hasSource, loadData, loadFromServer, type FieldInfo, type ServerSource } from '../engine/dataSources';
 import { documentFields, type Row } from '../engine/expressions';
 import { applyParamsToDataSource, resolveParams } from '../engine/parameters';
 
@@ -84,6 +84,23 @@ export class DesignerStore {
   readonly dataOverride = signal<DataOverride | null>(null);
   /** Parameter values supplied by the host page (below values typed in the parameter bar). */
   readonly externalParams = signal<Record<string, unknown>>({});
+  /**
+   * Request headers supplied by the host page at run time (e.g. Authorization with the signed-in user's token): sent
+   * with every data request, never saved in the report. Changing them doesn't reload the data by itself.
+   */
+  readonly requestHeaders = signal<Record<string, string>>({});
+  /**
+   * A report server (MyReport.AspNetCore) the report and its data come from. When set, the report's own data source is not
+   * used: the server runs it (SQL, stored procedures, its connections) and sends the rows.
+   */
+  readonly server = signal<ServerSource | null>(null);
+  /** The last report a server sent (null until one arrives). */
+  readonly serverReport = signal<ReportDefinition | null>(null);
+  /** Parameter values the server fixed (locked by a token or set by server rules). They win and can't be edited. */
+  readonly lockedParams = signal<Record<string, unknown>>({});
+  /** The server source whose report is loaded, and a load key to skip once (the reload caused by loading that report). */
+  private serverReportFor: string | null = null;
+  private skipKey: string | null = null;
 
   private readonly past = signal<ReportDefinition[]>([]);
   private readonly future = signal<ReportDefinition[]>([]);
@@ -94,11 +111,18 @@ export class DesignerStore {
   /** Values typed in the preview's parameter bar (raw text), on top of host values and defaults. */
   readonly paramInput = signal<Record<string, unknown>>({});
   /** Effective, typed parameter values. */
-  readonly params = computed(() => resolveParams(this.report(), { ...this.externalParams(), ...this.paramInput() }));
+  readonly params = computed(() => resolveParams(this.report(), { ...this.externalParams(), ...this.paramInput(), ...this.lockedParams() }));
   /** The data source actually used: the report's own, or the host's override. */
   readonly effectiveDataSource = computed(() => overrideDataSource(this.report().dataSource, this.dataOverride()));
   /** Data source with {@Param} placeholders filled in; reloads when they change. */
   private readonly dsKey = computed(() => JSON.stringify(applyParamsToDataSource(this.effectiveDataSource(), this.params())));
+  /** Parameter values sent to a report server: what the host and the user gave, typed where the report declares them. */
+  private readonly serverParams = computed(() => ({ ...this.externalParams(), ...this.paramInput(), ...this.params() }));
+  /** What the data depends on: the data source (browser) or the server request (server mode). */
+  private readonly loadKey = computed(() => {
+    const s = this.server();
+    return s ? JSON.stringify({ server: s, params: this.serverParams() }) : 'ds:' + this.dsKey();
+  });
 
   constructor() {
     // Autosave to the browser (only when a persist key is set).
@@ -116,11 +140,21 @@ export class DesignerStore {
       onCleanup(() => clearTimeout(t));
     });
 
-    // (Re)load data whenever the data source definition changes.
+    // (Re)load data whenever the data source definition (or the server request) changes.
     effect((onCleanup) => {
-      const ds = JSON.parse(this.dsKey());
+      const key = this.loadKey();
       this.reloadToken();
       untracked(() => {
+        const server = this.server();
+        if (server) {
+          if (key === this.skipKey) {
+            this.skipKey = null; // the report from the server just arrived with its data
+            return;
+          }
+          this.loadServer(server, key, onCleanup);
+          return;
+        }
+        const ds = JSON.parse(key.slice(3));
         if (!hasSource(ds)) {
           this.data.set({ rows: [], fields: [], status: 'idle' });
           return;
@@ -128,7 +162,7 @@ export class DesignerStore {
         const ac = new AbortController();
         this.data.update((d) => ({ ...d, status: 'loading', error: undefined }));
         const t = setTimeout(() => {
-          loadData(ds, ac.signal)
+          loadData(ds, ac.signal, this.requestHeaders())
             .then((res) => this.data.set({ rows: res.rows, fields: res.fields, status: 'ready', root: res.root, docFields: documentFields(res.root) }))
             .catch((e) => {
               if (!ac.signal.aborted) this.data.set({ rows: [], fields: [], status: 'error', error: String(e?.message ?? e) });
@@ -139,6 +173,38 @@ export class DesignerStore {
           ac.abort();
         });
       });
+    });
+  }
+
+  private loadServer(server: ServerSource, key: string, onCleanup: (fn: () => void) => void): void {
+    const id = JSON.stringify(server);
+    const includeDefinition = this.serverReportFor !== id;
+    const ac = new AbortController();
+    this.data.update((d) => ({ ...d, status: 'loading', error: undefined }));
+    const t = setTimeout(() => {
+      loadFromServer(server, this.serverParams(), includeDefinition, ac.signal, this.requestHeaders())
+        .then((res) => {
+          if (res.report) {
+            const def = validateReport(res.report);
+            this.serverReportFor = id;
+            this.load(def);
+            this.serverReport.set(def);
+          }
+          if (res.locked && JSON.stringify(res.locked) !== JSON.stringify(this.lockedParams())) this.lockedParams.set(res.locked);
+          if (res.report || res.locked) {
+            // Loading the report changes the parameters, hence the load key: skip that one reload, the data is here.
+            const next = this.loadKey();
+            this.skipKey = next !== key ? next : null;
+          }
+          this.data.set({ rows: res.rows, fields: res.fields, status: 'ready', root: res.root, docFields: documentFields(res.root) });
+        })
+        .catch((e) => {
+          if (!ac.signal.aborted) this.data.set({ rows: [], fields: [], status: 'error', error: String(e?.message ?? e) });
+        });
+    }, includeDefinition ? 0 : 300);
+    onCleanup(() => {
+      clearTimeout(t);
+      ac.abort();
     });
   }
 

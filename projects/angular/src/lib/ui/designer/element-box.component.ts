@@ -7,6 +7,7 @@ import { SafeImagePipe } from './safe-image.pipe';
 import type { ReportElement } from '../../model/types';
 import { LINE_HEIGHT } from '../../engine/measure';
 import { css } from '../css';
+import { backgroundBox, toImageSrc } from '../../engine/images';
 import { TableViewComponent, designTableData, type TableRenderData } from './table-view.component';
 
 const JUSTIFY = { left: 'flex-start', center: 'center', right: 'flex-end' } as const;
@@ -45,10 +46,22 @@ const ALIGN_ITEMS = { top: 'flex-start', middle: 'center', bottom: 'flex-end' } 
       }
       @case ('rect') {}
       @case ('image') {
-        @if (content()) {
-          <img [src]="content() | safeImage" alt="" draggable="false" style="width:100%;height:100%;display:block" [style.object-fit]="el().imageFit ?? 'contain'" />
+        @if (imageSrc(); as src) {
+          @let box = imageBox();
+          <img
+            [src]="src | safeImage"
+            alt=""
+            draggable="false"
+            style="position:absolute;display:block;max-width:none"
+            [style.left.px]="box.left"
+            [style.top.px]="box.top"
+            [style.width.px]="box.w"
+            [style.height.px]="box.h"
+            [style.object-fit]="el().imageFit ?? 'contain'"
+            [style.transform]="el().rotation ? 'rotate(' + el().rotation + 'deg)' : null"
+          />
         } @else if (design()) {
-          <div class="image-placeholder">Image</div>
+          <div class="image-placeholder">{{ content().includes('{') ? 'Image: ' + content() : 'Image' }}</div>
         }
       }
       @default {
@@ -86,6 +99,22 @@ export class ElementBoxComponent {
     return renderTemplate(this.el().text, ctx, this.el().format);
   });
 
+  /** The picture to show: a URL, data: URL, base64 or bytes; in the designer a {Field} template shows a placeholder. */
+  readonly imageSrc = computed(() => {
+    const c = this.content();
+    if (this.design() && c.includes('{')) return '';
+    return toImageSrc(c);
+  });
+
+  /** The picture's box: the element's box, or (turned) the box that covers / fits in it once rotated. */
+  readonly imageBox = computed(() => {
+    const el = this.el();
+    const W = el.w;
+    const H = this.height() ?? el.h;
+    const { w, h } = backgroundBox(W, H, el.rotation ?? 0, el.imageFit === 'cover' ? 'cover' : 'contain');
+    return { w, h, left: (W - w) / 2, top: (H - h) / 2 };
+  });
+
   readonly hostStyle = computed(() => {
     const el = this.el();
     const s = el.style;
@@ -100,7 +129,7 @@ export class ElementBoxComponent {
     if (el.kind === 'rect') {
       return css({ ...box, display: 'block', border: `${s.borderWidth}px ${el.dash ?? 'solid'} ${s.borderColor}`, background: s.background });
     }
-    if (el.kind !== 'text' && el.kind !== 'field') return css({ ...box, display: 'block' });
+    if (el.kind !== 'text' && el.kind !== 'field') return css({ ...box, display: 'block', overflow: el.kind === 'image' ? 'hidden' : undefined });
     return css({
       ...box,
       display: 'flex',

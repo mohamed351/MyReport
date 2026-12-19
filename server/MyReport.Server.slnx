@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/MyReport.Mvc.FullExample/MyReport.Mvc.FullExample.csproj" />
+    <Project Path="samples/MyReport.Mvc.Sample/MyReport.Mvc.Sample.csproj" />
+    <Project Path="samples/MyReport.React.Sample/Api/MyReport.React.Api.csproj" />
+  </Folder>
+  <Project Path="../desktop/MyReport.Core/MyReport.Core.csproj" />
+  <Project Path="MyReport.AspNetCore/MyReport.AspNetCore.csproj" />
+</Solution>

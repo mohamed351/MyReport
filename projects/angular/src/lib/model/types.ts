@@ -68,6 +68,8 @@ export interface ReportElement {
   dash?: 'solid' | 'dashed' | 'dotted';
   /** Images: how the picture fits its box. */
   imageFit?: 'contain' | 'cover' | 'fill';
+  /** Images: turn the picture clockwise by this many degrees (0, 45, 90, 180, 270 or any angle). */
+  rotation?: number;
 }
 
 export interface FieldOptions {
@@ -151,7 +153,12 @@ export interface PageSettings {
   continuous?: boolean;
 }
 
-export type DataSourceType = 'json' | 'odata';
+/**
+ * json | odata | sql (named-query endpoint) run in the browser. sqlserver | postgres (direct database, with SQL text or a
+ * stored procedure) run on a report server (MyReport.AspNetCore) or in the desktop designer. 'server' marks a report that a
+ * report server sent without its data source: its data always comes from that server.
+ */
+export type DataSourceType = 'json' | 'odata' | 'sql' | 'sqlserver' | 'postgres' | 'server';
 
 export interface DataSourceDef {
   type: DataSourceType;
@@ -172,6 +179,23 @@ export interface DataSourceDef {
   top: number | null;
   /** Safety cap when following OData nextLink paging. */
   maxRows: number;
+  // SQL: a named query run by the server at `url` (see README, "SQL data source")
+  /** SQL: the name of a query the server keeps. The SQL text itself never leaves the server. */
+  query?: string;
+  /**
+   * SQL: the query's parameter values, one "Name = value" per line; {@Param} is filled in. They are sent as values
+   * and bound by the server (e.g. SqlParameter), never written into the SQL text.
+   */
+  queryParams?: string;
+  // Database sources (sqlserver / postgres): run by the report server or the desktop designer, never in the browser.
+  /** The SELECT to run; report parameters are bound as @Name. */
+  sql?: string;
+  /** 'text' (run `sql`, default) or 'storedProcedure' (call `procedure`; report parameters go to its parameters by name). */
+  commandType?: 'text' | 'storedProcedure';
+  /** Stored procedure (SQL Server) or table function (PostgreSQL) name, e.g. dbo.SalesByCountry. */
+  procedure?: string;
+  /** The name of a connection the report server knows (options.AddConnection("Name", …) or ConnectionStrings:Name). */
+  connectionName?: string;
 }
 
 export interface ReportDefinition {
@@ -222,10 +246,23 @@ export interface Watermark {
 
 export interface PageBackground {
   enabled: boolean;
-  /** URL or data: URL. */
+  /**
+   * The picture: a URL, a data: URL (an uploaded file), plain base64, or a template such as {@Logo} (a parameter whose
+   * value is a URL or base64) or {root.logo}.
+   */
   image: string;
   fit: 'cover' | 'contain' | 'stretch' | 'center';
   pages: 'all' | 'first';
+  /** Turn the picture clockwise: 0, 45, 90, 180, 270 or any angle. 90/270 fit a landscape picture on a portrait page. Default 0. */
+  rotation?: number;
+  /** 0–1. Lower it to see the report over the picture. Default 1. */
+  opacity?: number;
+  /** behind the report (default) or in front of it (a frame or a stamp). */
+  layer?: 'behind' | 'front';
+  /** Print and export the picture. Off for pre-printed paper: only the fields are printed. Default true. */
+  print?: boolean;
+  /** Show the picture behind the bands in the designer, to place fields on it. Default true. */
+  showInDesigner?: boolean;
 }
 
 export type AggregateKind = 'sum' | 'count' | 'avg' | 'min' | 'max';
