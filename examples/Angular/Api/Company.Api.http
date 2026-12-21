@@ -1,0 +1,25 @@
+@api = http://localhost:5290
+
+GET {{api}}/api/departments
+
+###
+POST {{api}}/api/departments
+Content-Type: application/json
+
+{ "title": "Support" }
+
+###
+GET {{api}}/api/employees?search=a
+
+###
+POST {{api}}/api/employees
+Content-Type: application/json
+
+{ "name": "Laila", "salary": 4500, "departmentId": 1, "managerId": null }
+
+###
+# The rows of a report, as the viewer asks for them.
+POST {{api}}/myreport/data
+Content-Type: application/json
+
+{ "report": "EmployeesByDepartment.report.json", "parameters": { "DepartmentID": 1 }, "includeDefinition": false }

@@ -3,26 +3,122 @@ using System.Runtime.InteropServices;
 
 namespace MyReport.Designer;
 
+/// <summary>The colours of one look (light or dark).</summary>
+internal sealed record Palette(
+    Color Accent, Color AccentHover, Color AccentSoft, Color AccentSoftStrong,
+    Color Surface, Color SurfaceAlt, Color Canvas, Color Desk, Color Field,
+    Color Border, Color BorderStrong, Color Hover, Color Text, Color Muted, Color Success, Color Danger,
+    Color BandCaption, Color GroupCaption)
+{
+    public static readonly Palette Light = new(
+        Accent: Color.FromArgb(37, 99, 235), AccentHover: Color.FromArgb(29, 78, 216),
+        AccentSoft: Color.FromArgb(232, 240, 254), AccentSoftStrong: Color.FromArgb(214, 228, 253),
+        Surface: Color.White, SurfaceAlt: Color.FromArgb(248, 249, 251), Canvas: Color.FromArgb(240, 242, 246),
+        Desk: Color.FromArgb(226, 229, 235), Field: Color.White,
+        Border: Color.FromArgb(225, 229, 236), BorderStrong: Color.FromArgb(203, 209, 219), Hover: Color.FromArgb(241, 243, 247),
+        Text: Color.FromArgb(31, 41, 55), Muted: Color.FromArgb(107, 114, 128),
+        Success: Color.FromArgb(22, 128, 61), Danger: Color.FromArgb(200, 40, 40),
+        BandCaption: Color.FromArgb(228, 232, 239), GroupCaption: Color.FromArgb(232, 236, 248));
+
+    /// <summary>Windows 11 dark: near-black surfaces, soft white text, a lighter blue so it reads on dark.</summary>
+    public static readonly Palette Dark = new(
+        Accent: Color.FromArgb(59, 130, 246), AccentHover: Color.FromArgb(96, 155, 250),
+        AccentSoft: Color.FromArgb(33, 49, 80), AccentSoftStrong: Color.FromArgb(42, 64, 108),
+        Surface: Color.FromArgb(32, 32, 36), SurfaceAlt: Color.FromArgb(39, 40, 45), Canvas: Color.FromArgb(22, 22, 26),
+        Desk: Color.FromArgb(18, 18, 21), Field: Color.FromArgb(43, 44, 50),
+        Border: Color.FromArgb(52, 54, 61), BorderStrong: Color.FromArgb(74, 77, 87), Hover: Color.FromArgb(50, 52, 59),
+        Text: Color.FromArgb(232, 234, 238), Muted: Color.FromArgb(156, 162, 173),
+        Success: Color.FromArgb(74, 200, 122), Danger: Color.FromArgb(248, 113, 113),
+        BandCaption: Color.FromArgb(46, 48, 56), GroupCaption: Color.FromArgb(40, 50, 74));
+}
+
 /// <summary>
-/// The app's look: a light, flat Windows 11 style (white surfaces, thin borders, one blue accent,
-/// Segoe UI, Fluent icons). <see cref="Apply"/> styles a form and everything in it.
+/// The app's look: a flat Windows 11 style (plain surfaces, thin borders, one blue accent, Segoe UI, Fluent icons),
+/// light or dark (View › Theme). <see cref="Apply"/> styles a form and everything in it. The report page itself stays
+/// white in both: it is paper.
 /// </summary>
 internal static class Theme
 {
-    public static readonly Color Accent = Color.FromArgb(37, 99, 235);
-    public static readonly Color AccentHover = Color.FromArgb(29, 78, 216);
-    public static readonly Color AccentSoft = Color.FromArgb(232, 240, 254);
-    public static readonly Color AccentSoftStrong = Color.FromArgb(214, 228, 253);
-    public static readonly Color Surface = Color.White;
-    public static readonly Color SurfaceAlt = Color.FromArgb(248, 249, 251);
-    public static readonly Color Canvas = Color.FromArgb(240, 242, 246);
-    public static readonly Color Border = Color.FromArgb(225, 229, 236);
-    public static readonly Color BorderStrong = Color.FromArgb(203, 209, 219);
-    public static readonly Color Hover = Color.FromArgb(241, 243, 247);
-    public static readonly Color Text = Color.FromArgb(31, 41, 55);
-    public static readonly Color Muted = Color.FromArgb(107, 114, 128);
-    public static readonly Color Success = Color.FromArgb(22, 128, 61);
-    public static readonly Color Danger = Color.FromArgb(200, 40, 40);
+    /// <summary>"system" (follow Windows), "light" or "dark". Saved in %AppData%\MyReport\designer.json.</summary>
+    public static string Mode { get; private set; } = "system";
+    public static bool IsDark { get; private set; }
+    private static Palette P = Palette.Light;
+
+    public static Color Accent => P.Accent;
+    public static Color AccentHover => P.AccentHover;
+    public static Color AccentSoft => P.AccentSoft;
+    public static Color AccentSoftStrong => P.AccentSoftStrong;
+    public static Color Surface => P.Surface;
+    public static Color SurfaceAlt => P.SurfaceAlt;
+    /// <summary>Behind the report page in the designer.</summary>
+    public static Color Canvas => P.Canvas;
+    /// <summary>Behind the pages in the preview.</summary>
+    public static Color Desk => P.Desk;
+    /// <summary>Text boxes, lists and drop-downs.</summary>
+    public static Color Field => P.Field;
+    public static Color Border => P.Border;
+    public static Color BorderStrong => P.BorderStrong;
+    public static Color Hover => P.Hover;
+    public static Color Text => P.Text;
+    public static Color Muted => P.Muted;
+    public static Color Success => P.Success;
+    public static Color Danger => P.Danger;
+    public static Color BandCaption => P.BandCaption;
+    public static Color GroupCaption => P.GroupCaption;
+
+    private static string SettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MyReport", "designer.json");
+
+    /// <summary>Reads the saved mode and picks the colours. Call once before the first window is made.</summary>
+    public static void Load()
+    {
+        var mode = "system";
+        try
+        {
+            if (File.Exists(SettingsPath))
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(SettingsPath));
+                if (doc.RootElement.TryGetProperty("theme", out var t) && t.GetString() is "light" or "dark" or "system") mode = t.GetString()!;
+            }
+        }
+        catch { /* a broken settings file: the default */ }
+        Use(mode);
+    }
+
+    /// <summary>Picks the colours for a mode and saves it. Windows already open keep their colours: rebuild them.</summary>
+    public static void SetMode(string mode)
+    {
+        Use(mode);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            File.WriteAllText(SettingsPath, System.Text.Json.JsonSerializer.Serialize(new { theme = mode }));
+        }
+        catch { /* not saved: still used until the app closes */ }
+    }
+
+    /// <summary>True when the mode is "system" and Windows' app colour now differs from the colours in use.</summary>
+    public static bool SystemChanged() => Mode == "system" && WindowsIsDark() != IsDark;
+
+    private static void Use(string mode)
+    {
+        Mode = mode;
+        IsDark = mode == "dark" || mode == "system" && WindowsIsDark();
+        P = IsDark ? Palette.Dark : Palette.Light;
+        Tips.BackColor = SurfaceAlt;
+        Tips.ForeColor = Text;
+        if (IsDark) AllowDarkApp();
+    }
+
+    /// <summary>Windows Settings › Personalisation › Colours › "Choose your app mode".</summary>
+    public static bool WindowsIsDark()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue("AppsUseLightTheme") is int v && v == 0;
+        }
+        catch { return false; }
+    }
 
     public static readonly Font Font = new("Segoe UI", 9.5f);
     public static readonly Font Small = new("Segoe UI", 8.75f);
@@ -95,11 +191,45 @@ internal static class Theme
 
     private static void StyleTree(Control parent, Form form)
     {
+        // controls added later (pages built on demand, rows of a list) get the look too
+        if (parent.Tag is not "keep" && Watched.Add(parent))
+        {
+            parent.ControlAdded += (_, e) =>
+            {
+                if (e.Control == null || parent.FindForm() is not { } f) return;
+                Style(e.Control, f);
+                if (e.Control is not (PropertyGrid or DataGridView or ToolStrip)) StyleTree(e.Control, f);
+            };
+            parent.Disposed += (_, _) => Watched.Remove(parent);
+        }
         foreach (Control c in parent.Controls)
         {
             Style(c, form);
             if (c is not (PropertyGrid or DataGridView or ToolStrip)) StyleTree(c, form);
         }
+    }
+
+    private static readonly HashSet<Control> Watched = new();
+
+    /// <summary>A control still in its default (light) system colour: the theme may recolour it.</summary>
+    private static bool IsDefault(Color c) => c == SystemColors.Window || c == SystemColors.Control || c == Color.White || c == Palette.Light.Surface;
+    /// <summary>
+    /// A control or menu item still in a default (dark) text colour. Compared by value: named colours such as
+    /// SystemColors.MenuText are not == to SystemColors.ControlText or Color.Black even when they look the same.
+    /// </summary>
+    private static bool IsDefaultText(Color c)
+    {
+        var argb = c.ToArgb();
+        return argb == SystemColors.WindowText.ToArgb() || argb == SystemColors.ControlText.ToArgb() || argb == SystemColors.MenuText.ToArgb()
+            || argb == Color.Black.ToArgb() || argb == Palette.Light.Text.ToArgb();
+    }
+
+    /// <summary>Input controls (text boxes, lists, drop-downs): the field colour, and dark scroll bars in dark mode.</summary>
+    private static void StyleField(Control c, string? nativeTheme = "Explorer")
+    {
+        if (IsDefault(c.BackColor)) c.BackColor = c is TextBoxBase { ReadOnly: true } && !c.Enabled ? SurfaceAlt : Field;
+        if (IsDefaultText(c.ForeColor)) c.ForeColor = Text;
+        if (nativeTheme != null) DarkNative(c, nativeTheme);
     }
 
     public static void Style(Control c, Form? form = null)
@@ -110,14 +240,29 @@ internal static class Theme
             case Button b:
                 StyleButton(b, form != null && (form.AcceptButton == b || b.Tag is "primary"));
                 break;
-            case TextBox t when t.BorderStyle == BorderStyle.Fixed3D:
-                t.BorderStyle = BorderStyle.FixedSingle;
+            case TextBox t:
+                if (t.BorderStyle == BorderStyle.Fixed3D) t.BorderStyle = BorderStyle.FixedSingle;
+                StyleField(t);
+                break;
+            case RichTextBox rt:
+                StyleField(rt);
                 break;
             case ComboBox cb:
-                cb.FlatStyle = FlatStyle.Flat;
+                // dark: the Windows-drawn combo box in its dark style (the flat one keeps a light arrow button)
+                cb.FlatStyle = IsDark ? FlatStyle.Standard : FlatStyle.Flat;
+                StyleField(cb, "CFD");
                 break;
-            case ListBox lb when lb.BorderStyle == BorderStyle.Fixed3D:
-                lb.BorderStyle = BorderStyle.FixedSingle;
+            case CheckedListBox clb:
+                if (clb.BorderStyle == BorderStyle.Fixed3D) clb.BorderStyle = BorderStyle.FixedSingle;
+                StyleField(clb);
+                break;
+            case ListBox lb:
+                if (lb.BorderStyle == BorderStyle.Fixed3D) lb.BorderStyle = BorderStyle.FixedSingle;
+                StyleField(lb);
+                break;
+            case NumericUpDown nud:
+                StyleField(nud, null);
+                foreach (Control part in nud.Controls) { if (IsDefault(part.BackColor)) part.BackColor = Field; part.ForeColor = Text; DarkNative(part); }
                 break;
             case TreeView tv:
                 tv.BorderStyle = BorderStyle.None;
@@ -125,6 +270,9 @@ internal static class Theme
                 tv.FullRowSelect = true;
                 tv.ItemHeight = Math.Max(tv.ItemHeight, 24);
                 tv.ForeColor = Text;
+                if (IsDefault(tv.BackColor)) tv.BackColor = Surface;
+                tv.LineColor = BorderStrong;
+                DarkNative(tv);
                 break;
             case PropertyGrid pg:
                 StylePropertyGrid(pg);
@@ -135,6 +283,27 @@ internal static class Theme
             case ToolStrip ts:
                 ts.Renderer = Renderer;
                 if (ts is not StatusStrip) ts.BackColor = Surface;
+                ts.ForeColor = Text;
+                foreach (ToolStripItem item in ts.Items) StyleItem(item);
+                break;
+            case GroupBox gb:
+                // set even when it is the inherited colour: the themed caption uses ForeColor only when it is set
+                if (IsDefaultText(gb.ForeColor) || IsDark) gb.ForeColor = gb.ForeColor == Muted ? Muted : Text;
+                break;
+            case CheckBox or RadioButton:
+                if (IsDefaultText(c.ForeColor)) c.ForeColor = Text;
+                break;
+            case LinkLabel ll when IsDark:
+                ll.LinkColor = AccentHover;
+                ll.ActiveLinkColor = Accent;
+                ll.VisitedLinkColor = AccentHover;
+                break;
+            case DateTimePicker dtp:
+                dtp.CalendarMonthBackground = Field;
+                dtp.CalendarForeColor = Text;
+                break;
+            case ScrollableControl { AutoScroll: true } sc and (Panel or FlowLayoutPanel or TableLayoutPanel):
+                DarkNative(sc);
                 break;
             case SplitContainer sc:
                 sc.BackColor = Border;
@@ -145,8 +314,8 @@ internal static class Theme
             case Label l when l.ForeColor == Color.DimGray || l.ForeColor == Color.Gray:
                 l.ForeColor = Muted;
                 break;
-            case CheckedListBox clb when clb.BorderStyle == BorderStyle.Fixed3D:
-                clb.BorderStyle = BorderStyle.FixedSingle;
+            case Label l when IsDark && IsDefaultText(l.ForeColor):
+                l.ForeColor = Text;
                 break;
         }
         if (c is Panel or TableLayoutPanel or FlowLayoutPanel or GroupBox or TabPage or UserControl && c.BackColor == SystemColors.Control) c.BackColor = Surface;
@@ -192,7 +361,60 @@ internal static class Theme
         return b;
     }
 
-    public static readonly ToolTip Tips = new() { InitialDelay = 400 };
+    /// <summary>The app's tool tips, drawn in the theme's colours (the system ones are always light).</summary>
+    public static readonly ToolTip Tips = MakeTips();
+
+    private static ToolTip MakeTips()
+    {
+        var t = new ToolTip { InitialDelay = 400, OwnerDraw = true };
+        t.Popup += (_, e) =>
+        {
+            var size = TextRenderer.MeasureText(t.GetToolTip(e.AssociatedControl!) ?? "", Small, new Size(420, 0), TextFormatFlags.WordBreak);
+            e.ToolTipSize = new Size(size.Width + 16, size.Height + 10);
+        };
+        t.Draw += (_, e) =>
+        {
+            using var back = new SolidBrush(SurfaceAlt);
+            e.Graphics.FillRectangle(back, e.Bounds);
+            using var pen = new Pen(BorderStrong);
+            e.Graphics.DrawRectangle(pen, 0, 0, e.Bounds.Width - 1, e.Bounds.Height - 1);
+            TextRenderer.DrawText(e.Graphics, e.ToolTipText, Small, Rectangle.Inflate(e.Bounds, -8, -5), Text, TextFormatFlags.WordBreak | TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        };
+        return t;
+    }
+
+    /// <summary>A dark picture (a system tool-bar icon) redrawn in the text colour, keeping its transparency.</summary>
+    private static Bitmap Lighten(Bitmap src)
+    {
+        var o = new Bitmap(src.Width, src.Height);
+        for (var y = 0; y < src.Height; y++)
+        for (var x = 0; x < src.Width; x++)
+        {
+            var p = src.GetPixel(x, y);
+            if (p.A == 0) continue;
+            var dark = 255 - (p.R + p.G + p.B) / 3; // how dark the pixel was: that much of the text colour
+            o.SetPixel(x, y, Color.FromArgb(p.A * Math.Max(dark, 60) / 255, Text));
+        }
+        return o;
+    }
+
+    /// <summary>Text boxes and drop-downs inside a tool strip.</summary>
+    private static void StyleItem(ToolStripItem item)
+    {
+        switch (item)
+        {
+            case ToolStripComboBox tcb:
+                tcb.FlatStyle = IsDark ? FlatStyle.Standard : FlatStyle.Flat;
+                StyleField(tcb.ComboBox, "CFD");
+                break;
+            case ToolStripTextBox ttb:
+                StyleField(ttb.TextBox);
+                break;
+            case ToolStripControlHost host:
+                Style(host.Control);
+                break;
+        }
+    }
 
     public static void StylePropertyGrid(PropertyGrid pg)
     {
@@ -211,7 +433,19 @@ internal static class Theme
         pg.SelectedItemWithFocusBackColor = Accent;
         pg.SelectedItemWithFocusForeColor = Color.White;
         pg.DisabledItemForeColor = Muted;
-        foreach (Control c in pg.Controls) if (c is ToolStrip ts) ts.Renderer = Renderer;
+        pg.CategorySplitterColor = Border;
+        if (IsDark) pg.SelectedItemWithFocusBackColor = AccentSoftStrong;
+        foreach (Control c in pg.Controls)
+        {
+            if (c is ToolStrip ts)
+            {
+                ts.Renderer = Renderer;
+                ts.BackColor = Surface;
+                // its sort / pages buttons are black system pictures: light ones on dark
+                if (IsDark) foreach (ToolStripItem item in ts.Items) if (item.Image is Bitmap bmp && item.Tag is not "light") { item.Image = Lighten(bmp); item.Tag = "light"; }
+            }
+            else DarkNative(c); // the grid view's scroll bar
+        }
     }
 
     public static void StyleGrid(DataGridView g)
@@ -232,6 +466,10 @@ internal static class Theme
         g.DefaultCellStyle.SelectionBackColor = AccentSoft;
         g.DefaultCellStyle.SelectionForeColor = Text;
         g.DefaultCellStyle.ForeColor = Text;
+        g.DefaultCellStyle.BackColor = Surface;
+        g.AlternatingRowsDefaultCellStyle.BackColor = IsDark ? SurfaceAlt : g.AlternatingRowsDefaultCellStyle.BackColor;
+        g.ColumnHeadersDefaultCellStyle.SelectionForeColor = Muted;
+        foreach (Control c in g.Controls) DarkNative(c); // its scroll bars
         g.DefaultCellStyle.Padding = new Padding(4, 0, 4, 0);
         g.RowTemplate.Height = 28;
         g.RowHeadersVisible = false;
@@ -272,21 +510,62 @@ internal static class Theme
         return p;
     }
 
-    // ── window chrome (Windows 11: rounded corners, white caption) ──────────────────────────────────
+    // ── window chrome (Windows 11: rounded corners, caption in the surface colour) ──────────────────
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(IntPtr hwnd, string? appName, string? idList);
+
+    /// <summary>uxtheme #135 SetPreferredAppMode (Windows 10 1903+): lets themed parts (scroll bars, drop-down lists) be dark.</summary>
+    [DllImport("uxtheme.dll", EntryPoint = "#135")]
+    private static extern int SetPreferredAppMode(int mode);
+
+    [DllImport("uxtheme.dll", EntryPoint = "#136")]
+    private static extern void FlushMenuThemes();
+
+    private static bool _darkApp;
+
+    private static void AllowDarkApp()
+    {
+        if (_darkApp) return;
+        _darkApp = true;
+        try { SetPreferredAppMode(1); FlushMenuThemes(); } // 1 = allow dark
+        catch { /* older Windows: light scroll bars */ }
+    }
+
+    /// <summary>
+    /// The Windows-drawn parts of a control (scroll bars, the drop-down list of a combo box, tree view glyphs) in dark,
+    /// through the DarkMode_Explorer / DarkMode_CFD visual styles. Nothing in light mode.
+    /// </summary>
+    public static void DarkNative(Control c, string theme = "Explorer")
+    {
+        if (!IsDark) return;
+        void Set()
+        {
+            try { SetWindowTheme(c.Handle, "DarkMode_" + theme, null); }
+            catch { /* not on this Windows */ }
+        }
+        if (c.IsHandleCreated) Set();
+        else c.HandleCreated += (_, _) => Set();
+    }
 
     private static void RoundCorners(Form f)
     {
         try
         {
+            var dark = IsDark ? 1 : 0; // DWMWA_USE_IMMERSIVE_DARK_MODE: dark caption buttons and system menu
+            DwmSetWindowAttribute(f.Handle, 20, ref dark, sizeof(int));
             var round = 2; // DWMWCP_ROUND
             DwmSetWindowAttribute(f.Handle, 33, ref round, sizeof(int));
             var caption = ColorTranslator.ToWin32(Surface);
             DwmSetWindowAttribute(f.Handle, 35, ref caption, sizeof(int));
+            var captionText = ColorTranslator.ToWin32(Text);
+            DwmSetWindowAttribute(f.Handle, 36, ref captionText, sizeof(int));
             var border = ColorTranslator.ToWin32(BorderStrong);
             DwmSetWindowAttribute(f.Handle, 34, ref border, sizeof(int));
+            DarkNative(f); // the form's own scroll bars
         }
         catch { /* older Windows: default chrome */ }
     }
@@ -407,8 +686,18 @@ internal static class Theme
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
             if (e.Item.Tag is "primary") e.TextColor = Color.White;
-            else if (e.Item.Enabled && e.TextColor == SystemColors.ControlText) e.TextColor = Text;
+            // Items in drop-down menus come with SystemColors.MenuText, toolbar items with ControlText: both black.
+            else if (e.Item.Enabled && IsDefaultText(e.TextColor)) e.TextColor = Text;
+            else if (!e.Item.Enabled && IsDark) e.TextColor = Color.FromArgb(108, 112, 122); // dimmed, but still readable on dark
             base.OnRenderItemText(e);
+        }
+
+        /// <summary>Sub-menu and drop-down arrows: the base draws them in black (ControlText).</summary>
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            if (e.Item is { Enabled: true } && IsDefaultText(e.ArrowColor)) e.ArrowColor = Text;
+            else if (e.Item is { Enabled: false } && IsDark) e.ArrowColor = Color.FromArgb(108, 112, 122);
+            base.OnRenderArrow(e);
         }
 
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)

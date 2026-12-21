@@ -37,7 +37,15 @@ public sealed class DataSourceForm : ThemedForm
     private readonly TextBox _server = new(), _user = new(), _password = new() { UseSystemPasswordChar = true }, _options = new();
     private readonly NumericUpDown _port = new() { Maximum = 65535 };
     private readonly ComboBox _auth = new() { DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ComboBox _database = new() { DropDownStyle = ComboBoxStyle.DropDown };
+    // A server can have many databases: a tall list, and typing filters it ("ERP_E" → ERP_EgyLine_live)
+    private readonly ComboBox _database = new()
+    {
+        DropDownStyle = ComboBoxStyle.DropDown, MaxDropDownItems = 30, IntegralHeight = false, DropDownHeight = 420,
+        AutoCompleteMode = AutoCompleteMode.SuggestAppend, AutoCompleteSource = AutoCompleteSource.ListItems,
+    };
+    /// <summary>The server and login the database list was read with: opening the list reads it again when they change.</summary>
+    private string _databasesFor = "";
+    private bool _readingDatabases;
     private readonly CheckBox _savePassword = new() { Text = "Save password in the report (encrypted for this Windows user)", AutoSize = true };
     private readonly CheckBox _trust = new() { Text = "Trust server certificate", AutoSize = true, Checked = true };
     private readonly CheckBox _encrypt = new() { Text = "Encrypt connection", AutoSize = true };
@@ -252,16 +260,12 @@ public sealed class DataSourceForm : ThemedForm
         var test = new Button { Text = "Test connection", AutoSize = true };
         test.Click += async (_, _) => await RunAsync("Connecting…", async () => _status.Text = "✓ " + await DbSchema.TestAsync(SelectedType, Conn()));
         var refreshDb = new Button { Text = "↻", Width = 32 };
-        refreshDb.Click += async (_, _) => await RunAsync("Reading databases…", async () =>
+        refreshDb.Click += async (_, _) => await LoadDatabasesAsync(open: true);
+        // Opening the list reads the databases the first time (and after the server or login changed)
+        _database.DropDown += async (_, _) =>
         {
-            var dbs = await DbSchema.ListDatabasesAsync(SelectedType, Conn());
-            var current = _database.Text;
-            _database.Items.Clear();
-            _database.Items.AddRange(dbs.Cast<object>().ToArray());
-            _database.Text = current;
-            _status.Text = $"{dbs.Count} databases.";
-            if (current == "") _database.DroppedDown = true;
-        });
+            if (_databasesFor != DatabasesKey()) await LoadDatabasesAsync(open: true);
+        };
         var loadTables = new Button { Text = "Show tables", AutoSize = true };
         loadTables.Click += async (_, _) => await LoadTablesAsync();
         _database.SelectionChangeCommitted += async (_, _) => await LoadTablesAsync();
@@ -453,6 +457,41 @@ public sealed class DataSourceForm : ThemedForm
     }
 
     // ── database tables ─────────────────────────────────────────────────────────────────────────────
+
+    private string DatabasesKey()
+    {
+        var c = Conn();
+        return string.Join("|", SelectedType, c.Server, c.Port, c.IntegratedSecurity, c.UserName, c.Password, c.Options);
+    }
+
+    private async Task LoadDatabasesAsync(bool open)
+    {
+        if (_readingDatabases) return;
+        _readingDatabases = true;
+        try
+        {
+            await RunAsync("Reading databases…", async () =>
+            {
+                var key = DatabasesKey();
+                var dbs = await DbSchema.ListDatabasesAsync(SelectedType, Conn());
+                var current = _database.Text;
+                _database.BeginUpdate();
+                _database.Items.Clear();
+                _database.Items.AddRange(dbs.Cast<object>().ToArray());
+                _database.EndUpdate();
+                _database.Text = current;
+                _databasesFor = key;
+                _status.Text = $"{dbs.Count} databases on the server. Type part of a name to find it.";
+                if (open)
+                {
+                    // re-open so the list is sized for the names just read
+                    _database.DroppedDown = false;
+                    _database.DroppedDown = true;
+                }
+            });
+        }
+        finally { _readingDatabases = false; }
+    }
 
     private async Task RunAsync(string busy, Func<Task> work)
     {

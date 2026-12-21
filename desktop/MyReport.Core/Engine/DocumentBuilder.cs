@@ -19,6 +19,10 @@ public sealed class ViewBand
     public double Top { get; init; }
     public double Height { get; init; }
     public List<ViewItem> Items { get; init; } = [];
+    /// <summary>A Detail row's background from a row rule (drawn behind its elements), or null.</summary>
+    public string? Background { get; init; }
+    /// <summary>Rounded corners of <see cref="Background"/>, in pixels (0 = square).</summary>
+    public double BackgroundRadius { get; init; }
 }
 
 public sealed class ViewPage
@@ -64,12 +68,13 @@ public static class DocumentBuilder
         catch { return true; } // never hide content by accident
     }
 
-    private static TableRenderData? TableData(PlacedElement item, EvalContext ctx)
+    private static TableRenderData? TableData(ReportDefinition report, PlacedElement item, EvalContext ctx)
     {
         var p = item.Table;
         var t = item.El.Table;
         if (p == null || t == null) return null;
         var all = ctx.Rows;
+        var rules = !p.Pivoted && RowRules.Any(report);
         return new TableRenderData
         {
             Header = p.Header ? t.Columns.Select(c => Expressions.Render(c.Header, ctx, Formatter.None)).ToArray() : null,
@@ -77,16 +82,17 @@ public static class DocumentBuilder
             Rows = p.Rows.Select((row, i) =>
             {
                 var rc = ctx with { Row = row, RowNumber = p.StartIndex + i + 1 };
-                return new TableRenderRow(t.Columns.Select(c => Expressions.Render(c.Text, rc, c.Format)).ToArray(), p.RowHeights[i], p.StartIndex + i);
+                return new TableRenderRow(t.Columns.Select(c => Expressions.Render(c.Text, rc, c.Format)).ToArray(), p.RowHeights[i], p.StartIndex + i,
+                    rules ? RowRules.StyleFor(report, rc) : null);
             }).ToList(),
             Footer = p.Footer ? t.Columns.Select(c => Expressions.Render(c.Footer, ctx with { Rows = all, Row = all.LastOrDefault() }, c.Format)).ToArray() : null,
             FooterHeight = p.FooterHeight,
         };
     }
 
-    private static ViewItem EvaluateItem(PlacedElement it, EvalContext ctx, Dictionary<string, string> lastValue)
+    private static ViewItem EvaluateItem(ReportDefinition report, PlacedElement it, EvalContext ctx, Dictionary<string, string> lastValue, RowRule? rowStyle)
     {
-        var el = it.El;
+        var el = RowRules.Apply(it.El, rowStyle);
         var content = el.Kind is "line" or "rect" or "table" or "chart" or "crosstab" ? ""
             : el.Kind == "image" ? Images.Resolve(el.Text, ctx) // URL, file, base64 or database bytes
             : Expressions.Render(el.Text, ctx, el.Format);
@@ -118,7 +124,7 @@ public static class DocumentBuilder
         }
         return new ViewItem
         {
-            El = el, Top = it.Top, Height = it.Height, Content = content, TableData = TableData(it, ctx),
+            El = el, Top = it.Top, Height = it.Height, Content = content, TableData = TableData(report, it, ctx),
             Rows = el.Kind is "chart" or "crosstab" ? ctx.Rows : null,
         };
     }
@@ -141,10 +147,14 @@ public static class DocumentBuilder
                 Bands = pg.Bands.Select(pb =>
                 {
                     var ctx = Paginator.ContextFor(pb, pg, layout.Count);
+                    // A Detail band is one data row: a "style" row rule colours it.
+                    var rowStyle = pb.Band.Type == "detail" && RowRules.Any(report) ? RowRules.StyleFor(report, ctx) : null;
                     return new ViewBand
                     {
                         Top = pb.Top, Height = pb.Height,
-                        Items = pb.Items.Where(it => Holds(it.El.VisibleWhen, ctx)).Select(it => EvaluateItem(it, ctx, lastValue)).ToList(),
+                        Background = RowRules.HasBackground(rowStyle) ? rowStyle!.Background : null,
+                        BackgroundRadius = RowRules.Radius(rowStyle),
+                        Items = pb.Items.Where(it => Holds(it.El.VisibleWhen, ctx)).Select(it => EvaluateItem(report, it, ctx, lastValue, rowStyle)).ToList(),
                     };
                 }).ToList(),
             };

@@ -1,0 +1,41 @@
+@api = http://localhost:5291
+
+GET {{api}}/api/departments
+
+###
+POST {{api}}/api/departments
+Content-Type: application/json
+
+{ "title": "Support" }
+
+###
+GET {{api}}/api/employees?search=a
+
+###
+POST {{api}}/api/employees
+Content-Type: application/json
+
+{ "name": "Laila", "salary": 4500, "departmentId": 1, "managerId": null }
+
+###
+# Reports go only through ReportsController + adapter. Which engine, which formats, which reports.
+GET {{api}}/api/reports
+
+###
+GET {{api}}/api/reports/EmployeesByDepartment/csv?DepartmentID=1
+
+###
+GET {{api}}/api/reports/Employees/html
+
+###
+GET {{api}}/api/reports/EmployeesByDepartment/excel?DepartmentID=1
+
+###
+GET {{api}}/api/reports/Employees/word
+
+###
+# What <MyReportViewer server="/api/reports"> sends.
+POST {{api}}/api/reports/data
+Content-Type: application/json
+
+{ "report": "EmployeesByDepartment", "parameters": { "DepartmentID": 1 }, "includeDefinition": false }

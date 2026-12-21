@@ -1,0 +1,16 @@
+@model Employee
+@{ ViewData["Title"] = $"Delete {Model.Name}"; }
+
+<h1>Delete @Model.Name?</h1>
+
+<div class="card">
+    <dl class="details">
+        <dt>Salary</dt><dd>@Model.Salary?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-US"))</dd>
+        <dt>Department</dt><dd>@(Model.Department?.Title ?? "—")</dd>
+        <dt>Manager</dt><dd>@(Model.Manager?.Name ?? "—")</dd>
+    </dl>
+    <form method="post" asp-action="Delete" asp-route-id="@Model.Id" class="toolbar" style="margin: 0">
+        <button class="danger" type="submit">Delete</button>
+        <a class="button" asp-action="Index">Cancel</a>
+    </form>
+</div>

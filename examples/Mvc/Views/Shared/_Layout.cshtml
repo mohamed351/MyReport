@@ -1,0 +1,28 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    string Active(string name) => string.Equals(controller, name, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · Company</title>
+    <link rel="stylesheet" href="~/site.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="top">
+        <div class="brand">Company <span>MVC</span></div>
+        <nav>
+            <a asp-controller="Employees" asp-action="Index" class="@Active("Employees")">Employees</a>
+            <a asp-controller="Departments" asp-action="Index" class="@Active("Departments")">Departments</a>
+            <a asp-controller="Reports" asp-action="Index" class="@Active("Reports")">Reports</a>
+        </nav>
+    </header>
+    <main class="@ViewData["MainClass"]">
+        @if (TempData["Message"] is string message) { <div class="message">@message</div> }
+        @if (TempData["Error"] is string error) { <div class="error">@error</div> }
+        @RenderBody()
+    </main>
+</body>
+</html>

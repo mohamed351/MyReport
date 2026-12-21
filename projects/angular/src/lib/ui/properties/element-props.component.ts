@@ -7,6 +7,7 @@ import { DesignerStore } from '../designer.store';
 import { TablePropsComponent } from './table-props.component';
 import { ExprInputComponent } from './expr-input.component';
 import { ImagePickerComponent } from './image-picker.component';
+import { FontInputComponent } from './font-input.component';
 import { BarcodePropsComponent, ChartPropsComponent, CrosstabPropsComponent, QrPropsComponent } from './graphics-props.component';
 
 export const FORMAT_KINDS: FormatKind[] = ['none', 'number', 'currency', 'percent', 'date', 'datetime', 'time'];
@@ -15,7 +16,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
 @Component({
   selector: 'rpt-element-props',
   standalone: true,
-  imports: [FormsModule, ExprInputComponent, ImagePickerComponent, TablePropsComponent, ChartPropsComponent, BarcodePropsComponent, QrPropsComponent, CrosstabPropsComponent],
+  imports: [FormsModule, ExprInputComponent, ImagePickerComponent, FontInputComponent, TablePropsComponent, ChartPropsComponent, BarcodePropsComponent, QrPropsComponent, CrosstabPropsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let e = el();
@@ -180,12 +181,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
         <h4>Font</h4>
         <label class="prop-row"><span>Family</span>
           <div class="prop-value">
-            <select [ngModel]="s.fontFamily" (ngModelChange)="style('fontFamily', $event)">
-              <option value="Segoe UI, Arial, sans-serif">Sans-serif</option>
-              <option value="Georgia, 'Times New Roman', serif">Serif</option>
-              <option value="Consolas, 'Courier New', monospace">Monospace</option>
-              <option value="Tahoma, Arial, sans-serif">Tahoma (Arabic)</option>
-            </select>
+            <rpt-font-input [value]="s.fontFamily" (valueChange)="$event && style('fontFamily', $event)" />
           </div>
         </label>
         <label class="prop-row"><span>Size</span>
@@ -243,6 +239,11 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
         <label class="prop-row"><span>{{ e.kind === 'line' ? 'Color' : 'Border color' }}</span>
           <div class="prop-value"><input type="color" [ngModel]="s.borderColor" (ngModelChange)="style('borderColor', $event)" /></div>
         </label>
+        @if (e.kind === 'rect' || isText()) {
+          <label class="prop-row" title="Rounded corners, in pixels (0 = square)"><span>Rounded corners</span>
+            <div class="prop-value"><input type="number" min="0" [ngModel]="s.radius ?? 0" (ngModelChange)="numStyle('radius', $event)" /></div>
+          </label>
+        }
       </section>
     }
   `,
@@ -331,7 +332,7 @@ export class ElementPropsComponent {
     this.set((e) => (e.style[k] = v));
   }
 
-  protected numStyle(k: 'fontSize' | 'padding' | 'borderWidth', v: number | null): void {
+  protected numStyle(k: 'fontSize' | 'padding' | 'borderWidth' | 'radius', v: number | null): void {
     if (v != null && Number.isFinite(v)) this.style(k, Math.max(0, v));
   }
 }

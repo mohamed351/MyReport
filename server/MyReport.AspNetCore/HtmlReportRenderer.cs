@@ -59,7 +59,10 @@ public static class HtmlReportRenderer
             if (page.Watermark && doc.Watermark.Layer == "behind") Watermark(sb, doc, wmImage);
             foreach (var band in page.Bands)
             {
-                sb.Append(Inv($"<div class=\"rpt-band\" style=\"left:{p.MarginLeft}px;top:{band.Top}px;width:{p.Width - p.MarginLeft - p.MarginRight}px;height:{band.Height}px\">"));
+                // band.Background: a Detail row coloured by a row rule
+                sb.Append(Inv($"<div class=\"rpt-band\" style=\"left:{p.MarginLeft}px;top:{band.Top}px;width:{p.Width - p.MarginLeft - p.MarginRight}px;height:{band.Height}px;"))
+                  .Append(band.Background != null ? Fill(band.Background) : "")
+                  .Append(band.Background != null && band.BackgroundRadius > 0 ? Inv($"border-radius:{band.BackgroundRadius}px;") : "").Append("\">");
                 foreach (var it in band.Items) Element(sb, it, baseDirectory);
                 sb.Append("</div>");
             }
@@ -212,10 +215,18 @@ public static class HtmlReportRenderer
         var s = el.Style;
         sb.Append("<div class=\"rpt-el\" style=\"").Append(box).Append(Font(s)).Append("\">");
         double y = 0;
-        void Row(string[] cells, double h, string? background, string color, bool bold)
+        // rule: a row rule's font and rounded corners on this row
+        void Row(string[] cells, double h, string? background, string color, bool bold, bool italic = false, RowRule? rule = null)
         {
             sb.Append(Inv($"<div class=\"rpt-row\" style=\"top:{y}px;height:{h}px;")).Append(background is { } b && b != "" && b != "transparent" ? Fill(b) : "")
-              .Append($"color:{CssValue(color)};").Append(bold ? "font-weight:700;" : "").Append("\">");
+              .Append($"color:{CssValue(color)};").Append(bold ? "font-weight:700;" : "").Append(italic ? "font-style:italic;" : "");
+            if (rule != null)
+            {
+                if (!string.IsNullOrWhiteSpace(rule.FontFamily)) sb.Append($"font-family:{CssValue(rule.FontFamily)};");
+                if (rule.FontSize is double size && size > 0) sb.Append(Inv($"font-size:{size}px;"));
+                if (RowRules.HasBackground(rule) && RowRules.Radius(rule) > 0) sb.Append(Inv($"border-radius:{RowRules.Radius(rule)}px;overflow:hidden;"));
+            }
+            sb.Append("\">");
             for (var i = 0; i < widths.Length; i++)
             {
                 var col = t.Columns[i];
@@ -228,7 +239,13 @@ public static class HtmlReportRenderer
         }
         if (d.Header != null) Row(d.Header, d.HeaderHeight, t.HeaderBackground, t.HeaderColor, true);
         foreach (var row in d.Rows)
-            Row(row.Cells, row.Height, row.Index % 2 == 1 && t.StripeBackground != "transparent" ? t.StripeBackground : s.Background, s.Color, s.Bold);
+        {
+            var background = row.Index % 2 == 1 && t.StripeBackground != "transparent" ? t.StripeBackground : s.Background;
+            if (row.Style is { } rule) // a row rule colours this row
+                Row(row.Cells, row.Height, RowRules.HasBackground(rule) ? rule.Background : background,
+                    rule.Color.Trim() != "" ? rule.Color : s.Color, s.Bold || rule.Bold, s.Italic || rule.Italic, rule);
+            else Row(row.Cells, row.Height, background, s.Color, s.Bold);
+        }
         if (d.Footer != null) Row(d.Footer, d.FooterHeight, "#f3f5f8", s.Color, true);
         sb.Append("</div>");
     }

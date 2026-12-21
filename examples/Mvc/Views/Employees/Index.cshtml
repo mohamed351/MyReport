@@ -1,0 +1,42 @@
+@model EmployeeList
+@{ ViewData["Title"] = "Employees"; }
+
+<div class="toolbar">
+    <h1 class="grow">Employees</h1>
+    <a class="button primary" asp-action="Create">Add employee</a>
+</div>
+
+<div class="card">
+    <form method="get" class="toolbar">
+        <input name="search" value="@Model.Search" placeholder="Search by name" />
+        <select name="departmentId" asp-items="Model.Departments.Select(d => { d.Selected = d.Value == Model.DepartmentId?.ToString(); return d; })">
+            <option value="">All departments</option>
+        </select>
+        <button type="submit">Filter</button>
+        <span class="grow"></span>
+        <span class="muted">@Model.Employees.Count employee(s)</span>
+    </form>
+    <table>
+        <thead><tr><th>ID</th><th>Name</th><th class="num">Salary</th><th>Department</th><th>Manager</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var e in Model.Employees)
+            {
+                <tr>
+                    <td class="muted">@e.Id</td>
+                    <td>@e.Name</td>
+                    <td class="num">@e.Salary?.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-US"))</td>
+                    <td>@(e.Department?.Title ?? "—")</td>
+                    <td>@(e.Manager?.Name ?? "—")</td>
+                    <td class="actions">
+                        <a class="link" asp-action="Edit" asp-route-id="@e.Id">Edit</a>
+                        <a class="link danger" asp-action="Delete" asp-route-id="@e.Id">Delete</a>
+                    </td>
+                </tr>
+            }
+            @if (Model.Employees.Count == 0)
+            {
+                <tr><td colspan="6" class="muted">No employees match.</td></tr>
+            }
+        </tbody>
+    </table>
+</div>

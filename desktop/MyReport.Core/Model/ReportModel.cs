@@ -77,6 +77,34 @@ public sealed class StyleRule : JsonObject
     public override string ToString() => string.IsNullOrWhiteSpace(When) ? "(rule)" : When;
 }
 
+/// <summary>
+/// A rule for whole data rows (Detail band rows and table rows), e.g. "Status == 'Cancelled'" → grey and italic,
+/// or "Salary == 0" → hide. The first rule whose condition holds decides what happens to the row.
+/// </summary>
+public sealed class RowRule : JsonObject
+{
+    [Editor(Ed.Expression, Ed.Base), Description("Condition on the row, e.g. Status == \"Cancelled\" or Salary > 4000")]
+    public string When { get; set; } = "";
+    [TypeConverter(typeof(RowActionConverter)), Description("style: colour the row. hide: don't print it (it still counts in totals and groups). remove: leave it out of the data, the totals and the exports.")]
+    public string Action { get; set; } = "style";
+    [Editor(Ed.Color, Ed.Base), Description("style: text colour of the row's fields. Empty = unchanged.")]
+    public string Color { get; set; } = "";
+    [Editor(Ed.Color, Ed.Base), Description("style: background of the whole row. Empty = unchanged.")]
+    public string Background { get; set; } = "#fde8e8";
+    [Description("style: bold text.")] public bool Bold { get; set; }
+    [Description("style: italic text.")] public bool Italic { get; set; }
+    [Editor(Ed.Font, Ed.Base), Description("style: font of the row's fields, any installed font (or a list: the first installed one is used). Empty = unchanged.")]
+    public string? FontFamily { get; set; }
+    [Description("style: font size in pixels. Empty = unchanged.")]
+    public double? FontSize { get; set; }
+    [Description("style: rounded corners of the row's background, in pixels. Empty or 0 = square.")]
+    public double? Radius { get; set; }
+
+    [JsonIgnore, Browsable(false)] public bool IsStyle => Action is not ("hide" or "remove");
+    [JsonIgnore, Browsable(false)] public bool ChangesFont => !string.IsNullOrWhiteSpace(FontFamily) || FontSize is > 0;
+    public override string ToString() => string.IsNullOrWhiteSpace(When) ? "(rule)" : $"{Action}: {When}";
+}
+
 public sealed class TableColumn : JsonObject
 {
     [Browsable(false)] public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
@@ -374,6 +402,8 @@ public sealed class ReportDefinition : JsonObject
     public List<ReportParameter>? Parameters { get; set; }
     [Category("Data"), Editor(Ed.Expression, Ed.Base), Description("Rows where this is false are left out, e.g. Country == @Country")]
     public string? Filter { get; set; }
+    [Category("Data"), DisplayName("Row rules"), Description("When a row matches a condition: colour it (style), hide it (hide: still in totals) or drop it (remove). The first rule that matches wins.")]
+    public List<RowRule>? RowRules { get; set; }
     [Category("Page")] public Watermark? Watermark { get; set; }
     [Category("Page")] public PageBackground? Background { get; set; }
 }

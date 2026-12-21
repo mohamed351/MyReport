@@ -22,6 +22,7 @@ public sealed class ChartSortConverter : ChoiceConverter { protected override st
 public sealed class SymbologyConverter : ChoiceConverter { protected override string[] Choices => ["code128", "ean13"]; }
 public sealed class EccConverter : ChoiceConverter { protected override string[] Choices => ["L", "M", "Q", "H"]; }
 public sealed class DirectionConverter : ChoiceConverter { protected override string[] Choices => ["asc", "desc"]; }
+public sealed class RowActionConverter : ChoiceConverter { protected override string[] Choices => ["style", "hide", "remove"]; }
 public sealed class ParameterTypeConverter : ChoiceConverter { protected override string[] Choices => ["string", "number", "date", "boolean"]; }
 public sealed class BorderSidesConverter : ChoiceConverter { protected override string[] Choices => ["all", "none", "top", "bottom", "left", "right", "top bottom", "left right", "top left", "bottom right"]; protected override bool Exclusive => false; }
 public sealed class DashConverter : ChoiceConverter { protected override string[] Choices => ["solid", "dashed", "dotted"]; }

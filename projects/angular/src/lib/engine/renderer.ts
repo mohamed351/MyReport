@@ -4,6 +4,8 @@ import { canGrow, measureTextHeight } from './measure';
 import { columnWidths, tableCellStyle } from './table';
 import { crosstabAsTable } from './crosstab';
 import { filterRows, type ParamValues } from './parameters';
+import { applyRowStyle, changesFont, hasRowRules, isRowHidden, rowStyleFor } from './rowRules';
+import type { RowRule } from '../model/types';
 
 type BandContext = Pick<EvalContext, 'row' | 'rows' | 'allRows' | 'rowNumber' | 'reportName' | 'params' | 'root'>;
 
@@ -17,6 +19,8 @@ export interface PlacedTable {
   headerHeight: number;
   footer: boolean;
   footerHeight: number;
+  /** A cross table's pivoted rows: they are not data rows, so row rules don't apply. */
+  pivoted?: boolean;
 }
 
 export interface PlacedElement {
@@ -46,13 +50,14 @@ export interface RenderedPage {
 const measureCtx = (ctx: BandContext): EvalContext => ({ ...ctx, pageRows: [], pageNumber: 1, totalPages: 1 });
 
 /** Sizes one band instance: grows fields to fit their text and pushes elements below them down. */
-function layoutBand(band: Band, ctx: BandContext, grow: boolean): { height: number; items: PlacedElement[] } {
+function layoutBand(band: Band, ctx: BandContext, grow: boolean, rowStyle?: RowRule): { height: number; items: PlacedElement[] } {
   const growth = new Map<string, number>();
   if (grow) {
     const evalCtx = measureCtx(ctx);
     for (const el of band.elements) {
       if (!canGrow(el)) continue;
-      const needed = measureTextHeight(renderTemplate(el.text, evalCtx, el.format), el);
+      // rowStyle: a row rule that changes this Detail row's font; measured with that font
+      const needed = measureTextHeight(renderTemplate(el.text, evalCtx, el.format), applyRowStyle(el, rowStyle));
       if (needed > el.h) growth.set(el.id, needed - el.h);
     }
     // Cells of one row (same top and height, e.g. table columns in Detail) grow together,
@@ -84,14 +89,15 @@ function layoutBand(band: Band, ctx: BandContext, grow: boolean): { height: numb
 }
 
 /** Height of one table row: the fixed row height, or more if a cell's text needs it. */
-function tableRowHeight(table: ReportElement, widths: number[], base: number, texts: string[], ctx: EvalContext, header = false): number {
+function tableRowHeight(table: ReportElement, widths: number[], base: number, texts: string[], ctx: EvalContext, header = false, rowStyle?: RowRule): number {
   if (table.canGrow === false) return base;
   const cols = table.table!.columns;
   let h = base;
   texts.forEach((tpl, i) => {
     if (!tpl) return;
     const text = renderTemplate(tpl, ctx, header ? { kind: 'none', decimals: 0, currency: '' } : cols[i].format);
-    const probe: ReportElement = { ...table, w: widths[i], style: tableCellStyle(table, header) };
+    // a row rule's font (and bold/italic) on this row
+    const probe: ReportElement = applyRowStyle({ ...table, kind: 'text', w: widths[i], style: tableCellStyle(table, header) }, rowStyle);
     h = Math.max(h, measureTextHeight(text, probe));
   });
   return h;
@@ -166,7 +172,9 @@ export function paginate(report: ReportDefinition, inputRows: Row[], params: Par
     if (band.height <= 0) return;
     const table = band.elements.find((e) => (e.kind === 'table' && e.table) || (e.kind === 'crosstab' && e.crosstab));
     if (table) return placeTable(band, table, ctx, canBreak);
-    const layout = layoutBand(band, ctx, true);
+    // a Detail row whose row rule changes the font is measured with that font, so it grows to fit
+    const fontRules = band.type === 'detail' && !!report.rowRules?.some((r) => r.action === 'style' && changesFont(r));
+    const layout = layoutBand(band, ctx, true, fontRules ? rowStyleFor(report, measureCtx(ctx)) : undefined);
     if (canBreak && y + layout.height + keepWith > bodyBottom && y > contentStart) startPage();
     cur.bands.push({ band, top: y, ctx, ...layout });
     y += layout.height;
@@ -188,12 +196,19 @@ export function paginate(report: ReportDefinition, inputRows: Row[], params: Par
     const table = pivoted ? pivoted.table : source;
     const t = table.table!;
     // Detail bands repeat per record, so a table there shows just that record.
-    const data = pivoted ? pivoted.data : scope;
+    // Rows hidden by a row rule are not listed (the table's footer totals still count them).
+    const data = pivoted
+      ? pivoted.data
+      : hasRowRules(report)
+        ? scope.filter((row) => !isRowHidden(report, { ...measureCtx(ctx), row }))
+        : scope;
     const widths = columnWidths(table);
     const mctx = measureCtx(ctx);
-    const rowHeights = data.map((row, i) =>
-      tableRowHeight(table, widths, t.rowHeight, t.columns.map((c) => c.text), { ...mctx, row, rowNumber: i + 1 }),
-    );
+    const fontRules = !pivoted && !!report.rowRules?.some((r) => r.action === 'style' && changesFont(r));
+    const rowHeights = data.map((row, i) => {
+      const rctx = { ...mctx, row, rowNumber: i + 1 };
+      return tableRowHeight(table, widths, t.rowHeight, t.columns.map((c) => c.text), rctx, false, fontRules ? rowStyleFor(report, rctx) : undefined);
+    });
     const headerH = t.showHeader ? tableRowHeight(table, widths, t.headerHeight, t.columns.map((c) => c.header), mctx, true) : 0;
     const footerH = t.showFooter
       ? tableRowHeight(table, widths, t.rowHeight, t.columns.map((c) => c.footer), { ...mctx, rows: data, row: data[data.length - 1] })
@@ -233,7 +248,16 @@ export function paginate(report: ReportDefinition, inputRows: Row[], params: Par
         el: table,
         top: tableTop,
         height: cy - tableTop,
-        table: { rows: data.slice(start, i), rowHeights: rowHeights.slice(start, i), startIndex: start, header, headerHeight: headerH, footer, footerHeight: footerH },
+        table: {
+          rows: data.slice(start, i),
+          rowHeights: rowHeights.slice(start, i),
+          startIndex: start,
+          header,
+          headerHeight: headerH,
+          footer,
+          footerHeight: footerH,
+          pivoted: !!pivoted,
+        },
       });
 
       const complete = i >= data.length && footerDone;
@@ -264,6 +288,8 @@ export function paginate(report: ReportDefinition, inputRows: Row[], params: Par
   const emit = (level: number, groupRows: Row[]) => {
     if (level >= report.groups.length) {
       for (const row of groupRows) {
+        // A row hidden by a row rule is not printed and not numbered; it still counts in the group's totals.
+        if (hasRowRules(report) && isRowHidden(report, measureCtx({ ...base, row, rows: groupRows, rowNumber: rowNumber + 1 }))) continue;
         rowNumber++;
         place(detail, { ...base, row, rows: groupRows, rowNumber }, 0, row);
       }

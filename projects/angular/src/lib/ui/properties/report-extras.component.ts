@@ -1,16 +1,18 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { PageBackground, ParameterType, ReportParameter, Watermark } from '../../model/types';
+import type { PageBackground, ParameterType, ReportParameter, RowRule, Watermark } from '../../model/types';
 import { defaultBackground, defaultWatermark } from '../../model/defaults';
+import { newRowRule } from '../../engine/rowRules';
 import { DesignerStore } from '../designer.store';
 import { ExprInputComponent } from './expr-input.component';
 import { ImagePickerComponent } from './image-picker.component';
+import { FontInputComponent } from './font-input.component';
 
-/** Report-level settings: parameters, row filter, watermark and page background. */
+/** Report-level settings: parameters, row filter, row rules, watermark and page background. */
 @Component({
   selector: 'rpt-report-extras',
   standalone: true,
-  imports: [FormsModule, ExprInputComponent, ImagePickerComponent],
+  imports: [FormsModule, ExprInputComponent, ImagePickerComponent, FontInputComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section>
@@ -55,6 +57,65 @@ import { ImagePickerComponent } from './image-picker.component';
       <h4>Filter rows</h4>
       <rpt-expr-input mode="expression" [value]="filter()" placeholder="e.g. Country == @Country" (valueChange)="setFilter($event)" />
       <p class="hint">Only rows where this is true are printed. Empty = all rows.</p>
+    </section>
+
+    <section>
+      <h4>Row rules</h4>
+      @for (rr of rowRules(); track $index; let i = $index) {
+        <div class="col-card">
+          <div class="col-head">
+            <strong>When</strong><span class="spacer"></span>
+            <button class="small danger" title="Remove rule" (click)="removeRowRule(i)">✕</button>
+          </div>
+          <rpt-expr-input mode="expression" [value]="rr.when" placeholder="e.g. Status == 'Cancelled'" (valueChange)="setRowRule(i, 'when', $event)" />
+          <label class="prop-row"><span>Then</span>
+            <div class="prop-value">
+              <select [ngModel]="rr.action" (ngModelChange)="setRowRule(i, 'action', $event)">
+                <option value="style">Colour the row</option>
+                <option value="hide">Hide the row (still in totals)</option>
+                <option value="remove">Remove the row (and from totals)</option>
+              </select>
+            </div>
+          </label>
+          @if (rr.action === 'style') {
+            <div class="prop-row"><span>Text color</span>
+              <div class="prop-value">
+                <input type="color" [ngModel]="rr.color || '#111111'" (ngModelChange)="setRowRule(i, 'color', $event)" />
+                <button class="small" [class.on]="!rr.color" (click)="setRowRule(i, 'color', '')">Same</button>
+              </div>
+            </div>
+            <div class="prop-row"><span>Fill</span>
+              <div class="prop-value">
+                <input type="color" [ngModel]="rr.background || '#ffffff'" (ngModelChange)="setRowRule(i, 'background', $event)" />
+                <button class="small" [class.on]="!rr.background" (click)="setRowRule(i, 'background', '')">None</button>
+              </div>
+            </div>
+            <div class="prop-row"><span></span>
+              <div class="prop-value">
+                <label class="check"><input type="checkbox" [ngModel]="rr.bold" (ngModelChange)="setRowRule(i, 'bold', $event)" /> Bold</label>
+                <label class="check"><input type="checkbox" [ngModel]="rr.italic" (ngModelChange)="setRowRule(i, 'italic', $event)" /> Italic</label>
+              </div>
+            </div>
+            <div class="prop-row"><span>Font</span>
+              <div class="prop-value">
+                <rpt-font-input [value]="rr.fontFamily ?? ''" placeholder="Same font" (valueChange)="setRowRule(i, 'fontFamily', $event || undefined)" />
+              </div>
+            </div>
+            <label class="prop-row"><span>Font size</span>
+              <div class="prop-value">
+                <input type="number" min="0" placeholder="Same" [ngModel]="rr.fontSize ?? null" (ngModelChange)="setRowRule(i, 'fontSize', $event > 0 ? $event : undefined)" />
+              </div>
+            </label>
+            <label class="prop-row" title="Rounded corners of the row's fill, in pixels (0 = square)"><span>Rounded corners</span>
+              <div class="prop-value">
+                <input type="number" min="0" [ngModel]="rr.radius ?? 0" (ngModelChange)="setRowRule(i, 'radius', $event > 0 ? $event : undefined)" />
+              </div>
+            </label>
+          }
+        </div>
+      }
+      <button (click)="addRowRule()">+ Add row rule</button>
+      <p class="hint">For each data row (Detail and table rows) the first rule that matches decides. Hide keeps the row in sums and counts; Remove drops it like the filter.</p>
     </section>
 
     <section>
@@ -188,6 +249,7 @@ export class ReportExtrasComponent {
   protected readonly types: ParameterType[] = ['string', 'number', 'date', 'boolean'];
   protected readonly parameters = computed(() => this.store.report().parameters ?? []);
   protected readonly filter = computed(() => this.store.report().filter ?? '');
+  protected readonly rowRules = computed(() => this.store.report().rowRules ?? []);
   protected readonly watermark = computed(() => ({ ...defaultWatermark(), ...this.store.report().watermark }));
   protected readonly background = computed(() => ({ ...defaultBackground(), ...this.store.report().background }));
 
@@ -216,6 +278,24 @@ export class ReportExtrasComponent {
 
   protected setFilter(v: string): void {
     this.store.update((r) => (r.filter = v || undefined));
+  }
+
+  protected addRowRule(): void {
+    this.store.update((r) => (r.rowRules = [...(r.rowRules ?? []), newRowRule()]));
+  }
+
+  protected setRowRule<K extends keyof RowRule>(i: number, k: K, v: RowRule[K]): void {
+    this.store.update((r) => {
+      const rule = r.rowRules?.[i];
+      if (rule) rule[k] = v;
+    });
+  }
+
+  protected removeRowRule(i: number): void {
+    this.store.update((r) => {
+      r.rowRules?.splice(i, 1);
+      if (!r.rowRules?.length) r.rowRules = undefined; // nothing left: not saved
+    });
   }
 
   protected setWm<K extends keyof Watermark>(k: K, v: Watermark[K]): void {

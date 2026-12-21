@@ -1,10 +1,11 @@
-import type { ElementStyle, FormatSpec, ReportElement, TableColumn, TableSpec } from '../model/types';
+import type { ElementStyle, FormatSpec, ReportElement, RowRule, TableColumn, TableSpec } from '../model/types';
 
 /** Already-evaluated cell strings for drawing a table (designer and preview). */
 export interface TableRenderData {
   header: string[] | null;
   headerHeight: number;
-  rows: { cells: string[]; height: number; index: number }[];
+  /** style: the row rule that colours the row, if any. */
+  rows: { cells: string[]; height: number; index: number; style?: RowRule }[];
   footer: string[] | null;
   footerHeight: number;
 }

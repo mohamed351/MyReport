@@ -63,7 +63,51 @@ public sealed class MainForm : Form
 
         if (openPath != null && File.Exists(openPath)) Open(openPath);
         else SetReport(Defaults.NewReport(), null);
-        FormClosing += (_, e) => { if (!ConfirmDiscard()) e.Cancel = true; };
+        FormClosing += (_, e) => { if (!_rebuilding && !ConfirmDiscard()) e.Cancel = true; };
+
+        // "Use Windows setting": follow Windows when its app colour changes
+        Microsoft.Win32.UserPreferenceChangedEventHandler onPreference = (_, e) =>
+        {
+            if (e.Category == Microsoft.Win32.UserPreferenceCategory.General && Theme.SystemChanged() && IsHandleCreated)
+                BeginInvoke(() => SwitchTheme("system"));
+        };
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += onPreference;
+        FormClosed += (_, _) => Microsoft.Win32.SystemEvents.UserPreferenceChanged -= onPreference;
+    }
+
+    // ── theme ───────────────────────────────────────────────────────────────────────────────────────
+
+    private bool _rebuilding;
+
+    /// <summary>
+    /// Light, dark or Windows' setting. The window is built again in the new colours and takes over the report as it is:
+    /// unsaved changes, undo history, zoom and the window's place are kept, so nothing has to be saved first.
+    /// </summary>
+    private void SwitchTheme(string mode)
+    {
+        var wasDark = Theme.IsDark;
+        Theme.SetMode(mode);
+        if (Theme.IsDark == wasDark || _rebuilding) return;
+        var next = new MainForm();
+        next.TakeOver(this);
+        _rebuilding = true;
+        Program.App.MainForm = next;
+        next.Show();
+        Close();
+    }
+
+    private void TakeOver(MainForm old)
+    {
+        StartPosition = FormStartPosition.Manual;
+        Bounds = old.WindowState == FormWindowState.Normal ? old.Bounds : old.RestoreBounds;
+        WindowState = old.WindowState == FormWindowState.Minimized ? FormWindowState.Normal : old.WindowState;
+        SetReport(old._report, old._path);
+        foreach (var s in old._undo.Reverse()) _undo.Push(s);
+        foreach (var s in old._redo.Reverse()) _redo.Push(s);
+        _snapshot = old._snapshot;
+        _dirty = old._dirty;
+        UpdateTitle();
+        SetZoom(old._surface.Zoom);
     }
 
     // ── UI ──────────────────────────────────────────────────────────────────────────────────────────
@@ -132,7 +176,9 @@ public sealed class MainForm : Form
                 I("Actual size", () => SetZoom(1), Keys.Control | Keys.D0),
                 S(),
                 I("Show grid", () => { _surface.ShowGrid = !_surface.ShowGrid; _surface.Invalidate(); }),
-                I("Snap to grid", () => _surface.SnapToGrid = !_surface.SnapToGrid)),
+                I("Snap to grid", () => _surface.SnapToGrid = !_surface.SnapToGrid),
+                S(),
+                ThemeMenu()),
             M("&AI", I("AI &assistant", ShowAi, Keys.Control | Keys.Shift | Keys.A), I("AI &settings (Claude or OpenRouter)…", () => _ai.OpenSettingsFromMenu())),
             M("&Help", I("Formula reference", ShowFormulaHelp), I("About", () => MessageBox.Show(this,
                 "MyReport Designer for Windows.\n\nReports are saved as JSON in the same format as the MyReport web designer, so a report can be designed here and run on the web (JSON and OData sources) and the other way round.\n\nSQL Server and PostgreSQL sources connect directly from this app.",
@@ -384,6 +430,18 @@ public sealed class MainForm : Form
         _dirty = false;
         UpdateTitle();
         _ = LoadDataAsync();
+    }
+
+    private ToolStripMenuItem ThemeMenu()
+    {
+        var menu = new ToolStripMenuItem("&Theme");
+        foreach (var (mode, text) in new[] { ("system", "Use &Windows setting"), ("light", "&Light"), ("dark", "&Dark") })
+            menu.DropDownItems.Add(new ToolStripMenuItem(text, null, (_, _) => SwitchTheme(mode)) { Tag = mode });
+        menu.DropDownOpening += (_, _) =>
+        {
+            foreach (ToolStripMenuItem i in menu.DropDownItems) i.Checked = (string)i.Tag! == Theme.Mode;
+        };
+        return menu;
     }
 
     private void UpdateTitle() => Text = $"{(_path != null ? Path.GetFileName(_path) : _report.Name)}{(_dirty ? " *" : "")} — MyReport Designer";
@@ -869,6 +927,7 @@ public sealed class MainForm : Form
         }
         else
         {
+            _report.RowRules ??= new(); // the "Row rules" collection editor adds to a list; an empty one is not saved
             _props.SelectedObject = _report;
             _propsTitle.Text = "Report: " + _report.Name;
         }

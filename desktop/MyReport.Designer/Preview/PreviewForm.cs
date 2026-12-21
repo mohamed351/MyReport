@@ -21,7 +21,7 @@ public sealed class PageView : ScrollableControl
     public PageView()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-        BackColor = Color.FromArgb(226, 229, 235);
+        BackColor = Theme.Desk;
         AutoScroll = true;
     }
 

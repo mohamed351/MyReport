@@ -83,16 +83,25 @@ public static class Parameters
     internal static bool LooksLikeFile(string url) =>
         !url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Rows that pass the report filter (all rows when there is none).</summary>
+    /// <summary>
+    /// Rows that pass the report filter and are not removed by a row rule (action "remove"); all rows when there is
+    /// neither. Totals, groups and the CSV export all use these rows.
+    /// </summary>
     public static List<Row> FilterRows(ReportDefinition r, IReadOnlyList<Row> rows, IReadOnlyDictionary<string, object?> ps)
     {
         var f = r.Filter?.Trim();
-        if (string.IsNullOrEmpty(f)) return [.. rows];
+        var removing = r.RowRules?.Any(x => x.Action == "remove") == true;
+        if (string.IsNullOrEmpty(f) && !removing) return [.. rows];
         var ctx = new EvalContext { Params = ps, Rows = rows, AllRows = rows };
         return rows.Where(row =>
         {
-            try { return Expressions.Truthy(Expressions.Evaluate(f, ctx with { Row = row })); }
-            catch { return true; } // an invalid filter never hides data silently
+            var rc = ctx with { Row = row };
+            if (!string.IsNullOrEmpty(f))
+            {
+                try { if (!Expressions.Truthy(Expressions.Evaluate(f, rc))) return false; }
+                catch { /* an invalid filter never hides data silently */ }
+            }
+            return !removing || !RowRules.IsRemoved(r, rc);
         }).ToList();
     }
 }

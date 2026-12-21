@@ -44,6 +44,7 @@ public static class ReportJson
         var c = copy.DataSource.Connection;
         if (c != null)
             c.Password = c.SavePassword && c.Password != "" && !c.IntegratedSecurity ? Dpapi + Protect(c.Password) : "";
+        if (copy.RowRules is { Count: 0 }) copy.RowRules = null; // the designer's empty list: not written
         return JsonSerializer.Serialize(copy, Options);
     }
 

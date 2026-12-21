@@ -1,0 +1,20 @@
+@model DepartmentForm
+@{
+    var editing = Model.Id is not null;
+    ViewData["Title"] = editing ? "Rename department" : "New department";
+}
+
+<h1>@ViewData["Title"]</h1>
+
+<div class="card">
+    <form method="post" asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@Model.Id" class="grid">
+        <label>Title
+            <input asp-for="Title" />
+            <span asp-validation-for="Title" class="field-error"></span>
+        </label>
+        <div class="toolbar" style="margin: 0">
+            <button class="primary" type="submit">@(editing ? "Save" : "Add")</button>
+            <a class="button" asp-action="Index">Cancel</a>
+        </div>
+    </form>
+</div>

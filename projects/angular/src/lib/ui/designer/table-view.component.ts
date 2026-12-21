@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import type { ReportElement } from '../../model/types';
+import type { ReportElement, RowRule } from '../../model/types';
 import { columnWidths, hasGrid, type TableRenderData } from '../../engine/table';
+import { rowBackground, rowRadius } from '../../engine/rowRules';
 import { LINE_HEIGHT } from '../../engine/measure';
 import { css } from '../css';
 
@@ -36,7 +37,7 @@ const ALIGN_ITEMS = { top: 'flex-start', middle: 'center', bottom: 'flex-end' } 
       </div>
     }
     @for (r of data().rows; track r.index) {
-      <div [style]="rowStyle(r.index, r.height)">
+      <div [style]="rowStyle(r.index, r.height, r.style)">
         @for (c of r.cells; track $index) {
           <div [style]="cellStyles()[$index]"><span style="width:100%">{{ c }}</span></div>
         }
@@ -112,9 +113,23 @@ export class TableViewComponent {
     return css({ display: 'flex', height: this.data().footerHeight, fontWeight: 700, borderTop: `2px solid ${border}`, boxSizing: 'border-box' });
   });
 
-  rowStyle(index: number, height: number): string {
+  /** `rule`: a row rule that colours this row (background, text colour, bold, italic). */
+  rowStyle(index: number, height: number, rule?: RowRule): string {
     const t = this.el().table!;
     const bg = index % 2 === 1 && t.stripeBackground !== 'transparent' ? t.stripeBackground : this.el().style.background;
-    return css({ display: 'flex', height, background: bg });
+    if (!rule) return css({ display: 'flex', height, background: bg });
+    const own = rowBackground(rule);
+    return css({
+      display: 'flex',
+      height,
+      background: own ?? bg,
+      borderRadius: own && rowRadius(rule) ? rowRadius(rule) : undefined,
+      overflow: own && rowRadius(rule) ? 'hidden' : undefined,
+      color: rule.color?.trim() ? rule.color : undefined,
+      fontWeight: rule.bold ? 700 : undefined,
+      fontStyle: rule.italic ? 'italic' : undefined,
+      fontFamily: rule.fontFamily?.trim() || undefined,
+      fontSize: rule.fontSize && rule.fontSize > 0 ? rule.fontSize : undefined,
+    });
   }
 }

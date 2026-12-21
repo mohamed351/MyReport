@@ -15,6 +15,8 @@ public sealed class PlacedTable
     public double FooterHeight { get; init; }
     /// <summary>For a cross table: all of its pivoted rows (the footer totals).</summary>
     public List<Row> AllRows { get; init; } = [];
+    /// <summary>A cross table's pivoted rows: they are not data rows, so row rules don't apply.</summary>
+    public bool Pivoted { get; init; }
 }
 
 public sealed record PlacedElement(ReportElement El, double Top, double Height, PlacedTable? Table = null);
@@ -47,7 +49,8 @@ public sealed class Paginator(ITextMeasurer measurer)
     private static EvalContext MeasureCtx(EvalContext c) => c with { PageRows = [], PageNumber = 1, TotalPages = 1 };
 
     /// <summary>Sizes one band instance: grows fields to fit their text and pushes elements below them down.</summary>
-    private (double Height, List<PlacedElement> Items) LayoutBand(Band band, EvalContext ctx, bool grow)
+    /// <param name="rowStyle">A row rule that changes the font of this (Detail) row: measured with that font.</param>
+    private (double Height, List<PlacedElement> Items) LayoutBand(Band band, EvalContext ctx, bool grow, RowRule? rowStyle = null)
     {
         var growth = new Dictionary<string, double>();
         if (grow)
@@ -56,7 +59,7 @@ public sealed class Paginator(ITextMeasurer measurer)
             foreach (var el in band.Elements)
             {
                 if (!CanGrow(el)) continue;
-                var needed = measurer.MeasureHeight(Expressions.Render(el.Text, ec, el.Format), el);
+                var needed = measurer.MeasureHeight(Expressions.Render(el.Text, ec, el.Format), RowRules.Apply(el, rowStyle));
                 if (needed > el.H) growth[el.Id] = needed - el.H;
             }
             // Cells of one row (same top and height) grow together.
@@ -85,7 +88,7 @@ public sealed class Paginator(ITextMeasurer measurer)
     }
 
     /// <summary>Height of one table row: the fixed row height, or more if a cell's text needs it.</summary>
-    private double TableRowHeight(ReportElement table, double[] widths, double baseH, IList<string> texts, EvalContext ctx, bool header = false)
+    private double TableRowHeight(ReportElement table, double[] widths, double baseH, IList<string> texts, EvalContext ctx, bool header = false, RowRule? rowStyle = null)
     {
         if (table.CanGrow == false) return baseH;
         var cols = table.Table!.Columns;
@@ -97,6 +100,14 @@ public sealed class Paginator(ITextMeasurer measurer)
             var probe = table.Copy();
             probe.W = widths[i];
             probe.Style = Tables.CellStyle(table, header);
+            if (rowStyle != null)
+            {
+                // a row rule's font (and bold/italic) on this row
+                if (!string.IsNullOrWhiteSpace(rowStyle.FontFamily)) probe.Style.FontFamily = rowStyle.FontFamily.Trim();
+                if (rowStyle.FontSize is double size && size > 0) probe.Style.FontSize = size;
+                if (rowStyle.Bold) probe.Style.Bold = true;
+                if (rowStyle.Italic) probe.Style.Italic = true;
+            }
             h = Math.Max(h, measurer.MeasureHeight(text, probe));
         }
         return h;
@@ -175,7 +186,9 @@ public sealed class Paginator(ITextMeasurer measurer)
             if (band.Height <= 0) return;
             var table = band.Elements.FirstOrDefault(e => (e.Kind == "table" && e.Table != null) || (e.Kind == "crosstab" && e.Crosstab != null));
             if (table != null) { PlaceTable(band, table, ctx, canBreak); return; }
-            var (h, items) = LayoutBand(band, ctx, true);
+            // a Detail row whose row rule changes the font is measured with that font, so it grows to fit
+            var rowStyle = band.Type == "detail" && report.RowRules?.Any(r => r.ChangesFont) == true ? RowRules.StyleFor(report, MeasureCtx(ctx)) : null;
+            var (h, items) = LayoutBand(band, ctx, true, rowStyle);
             if (canBreak && y + h + keepWith > bodyBottom && y > contentStart) StartPage();
             cur.Bands.Add(new PlacedBand { Band = band, Top = y, Height = h, Items = items, Ctx = ctx });
             y += h;
@@ -195,10 +208,18 @@ public sealed class Paginator(ITextMeasurer measurer)
             var pivoted = source.Kind == "crosstab" ? Crosstabs.AsTable(source, scope) : null;
             var table = pivoted?.Table ?? source;
             var t = table.Table!;
-            var data = pivoted != null ? pivoted.Data : scope.ToList();
+            // Rows hidden by a row rule are not listed (the table's footer totals still count them).
+            var data = pivoted != null ? pivoted.Data
+                : RowRules.Any(report) ? scope.Where(row => !RowRules.IsHidden(report, ctx with { Row = row })).ToList()
+                : scope.ToList();
             var widths = Tables.ColumnWidths(table);
             var mctx = MeasureCtx(ctx);
-            var rowHeights = data.Select((row, i) => TableRowHeight(table, widths, t.RowHeight, t.Columns.Select(c => c.Text).ToList(), mctx with { Row = row, RowNumber = i + 1 })).ToList();
+            var fontRules = pivoted == null && report.RowRules?.Any(r => r.ChangesFont) == true;
+            var rowHeights = data.Select((row, i) =>
+            {
+                var rc = mctx with { Row = row, RowNumber = i + 1 };
+                return TableRowHeight(table, widths, t.RowHeight, t.Columns.Select(c => c.Text).ToList(), rc, false, fontRules ? RowRules.StyleFor(report, rc) : null);
+            }).ToList();
             var headerH = t.ShowHeader ? TableRowHeight(table, widths, t.HeaderHeight, t.Columns.Select(c => c.Header).ToList(), mctx, true) : 0;
             var footerH = t.ShowFooter ? TableRowHeight(table, widths, t.RowHeight, t.Columns.Select(c => c.Footer).ToList(), mctx with { Rows = data, Row = data.LastOrDefault() }) : 0;
 
@@ -238,7 +259,7 @@ public sealed class Paginator(ITextMeasurer measurer)
                 items.Add(new PlacedElement(table, tableTop, cy - tableTop, new PlacedTable
                 {
                     Rows = data.GetRange(start, i - start), RowHeights = rowHeights.GetRange(start, i - start), StartIndex = start,
-                    Header = header, HeaderHeight = headerH, Footer = footer, FooterHeight = footerH, AllRows = data,
+                    Header = header, HeaderHeight = headerH, Footer = footer, FooterHeight = footerH, AllRows = data, Pivoted = pivoted != null,
                 }));
 
                 var complete = i >= data.Count && footerDone;
@@ -276,6 +297,8 @@ public sealed class Paginator(ITextMeasurer measurer)
             {
                 foreach (var row in groupRows)
                 {
+                    // A row hidden by a row rule is not printed and not numbered; it still counts in the group's totals.
+                    if (RowRules.Any(report) && RowRules.IsHidden(report, baseCtx with { Row = row, Rows = groupRows, RowNumber = rowNumber + 1 })) continue;
                     rowNumber++;
                     Place(detail, baseCtx with { Row = row, Rows = groupRows, RowNumber = rowNumber }, 0, row);
                 }

@@ -225,6 +225,9 @@ All sizes are pixels at 96 per inch. A4 portrait is 794 × 1123 with 38 px margi
   "groups": [ { "id": "g1", "field": "Country", "direction": "asc" } ],
   "sort": [ { "field": "OrderDate", "direction": "asc" } ],
   "filter": "Amount > 0",                // optional; rows where it is false are left out
+  "rowRules": [ { "when": "Status == \"Cancelled\"", "action": "style|hide|remove", "color": "#888888", "background": "#fde8e8", "bold": false, "italic": true } ],
+                                         // optional; whole data rows (Detail rows and table rows), first match wins:
+                                         // style = colour the row ("" = unchanged), hide = not printed but still in totals, remove = left out of the data and totals
   "parameters": [ { "name": "Country", "label": "Country", "type": "string|number|date|boolean", "defaultValue": "", "options": "comma,separated,choices" } ],
   "watermark": { "enabled": false, "kind": "text|image", "text": "DRAFT", "opacity": 0.12, "angle": -40, "fontSize": 96, "color": "#c4372f", "bold": true, "layer": "front|behind", "pages": "all|first" },
   "bands": [ { "id": "b1", "type": "reportHeader", "height": 60, "visible": true, "elements": [ ... ] } ]
@@ -255,7 +258,7 @@ kind is one of:
 Text grows downward when it does not fit unless "canGrow": false. Right-align numbers and amounts. Arabic and other right-to-left text is supported.
 
 ## Formulas
-Inside braces in "text", and as whole expressions in "filter", "visibleWhen" and rule "when".
+Inside braces in "text", and as whole expressions in "filter", "visibleWhen", rule "when" and row rule "when".
 - Fields: Customer, address.city, [Unit Price] (brackets for names with spaces or symbols). Parameters: @Country. Special fields: {{string.Join(", ", Expressions.SpecialFields)}}.
 - Operators: + - * / %, == != < <= > >=, && and, || or, ! not, cond ? a : b, strings in "double" or 'single' quotes.
 - Aggregates use the rows of the band's scope: in a group band the group's rows, in reportHeader/reportFooter all rows, in pageHeader/pageFooter the page's rows. Add report or page as the last argument to choose: sum(Amount, report).
