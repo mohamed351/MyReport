@@ -34,8 +34,17 @@ web's "Sales Orders" sample.
   redo; align elements from the right-click menu.
 - **Properties** (right panel) show only what the selected element uses. Formulas open in an editor with
   the fields, parameters and functions, and check for errors as you type.
-- **Report › Groups**, **Report › Parameters**; sorting, filter, watermark, background and page size are in
-  the report's properties (click an empty area).
+- **Report › Groups**, **Report › Parameters**; sorting, filter, row rules, watermark, background and page size
+  are in the report's properties (click an empty area).
+- **Row rules** (report properties › Data › Row rules): when a row matches a condition such as
+  `Status == "Cancelled"` or `Salary == 0`, the first matching rule decides what happens. They apply to Detail rows
+  and to table rows, in the desktop, the web viewer and server exports alike (`rowRules` in the JSON):
+  - **style** colours the row: text colour, background of the whole row (with rounded corners if you like), bold,
+    italic, and any font and size (the row grows to fit a bigger font). A field's own conditional formatting still wins.
+    The font must be installed where the report is shown (or loaded by the web page); a list such as
+    `Cairo, Tahoma` falls back to the next one.
+  - **hide** doesn't print the row, but it still counts in `sum()`, `count()` and the groups.
+  - **remove** drops the row from the data, like the filter, so the totals and the CSV/Excel exports leave it out.
 - **Borders** (the border button on the format bar): all sides, none, or just top, bottom, left or right
   (or pairs); thickness, solid/dashed/dotted, color and rounded corners. Works on boxes and text/fields.
   Saved as `borderSides` and `radius` in the style; the web designer ignores them and draws a full, square border.
@@ -46,6 +55,10 @@ web's "Sales Orders" sample.
   table columns): tick the fields, set their titles, widths, formats and totals. The titles go in the
   Page Header (repeated on every page) or another band you choose, the fields in Detail, and the totals in a
   footer, all lined up in the same columns.
+- **Dark mode** (**View › Theme**): Light, Dark, or Use Windows setting (the default: it follows Windows'
+  app mode, also when that changes while the designer is open). Switching takes effect at once and keeps the
+  open report, unsaved changes and undo. The report page stays white in both: it is the paper. The choice is
+  saved in `%AppData%\MyReport\designer.json`.
 
 ## Pictures (the picture editor)
 

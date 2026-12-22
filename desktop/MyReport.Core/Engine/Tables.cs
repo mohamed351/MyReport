@@ -19,7 +19,8 @@ public sealed class TableRenderData
     public double FooterHeight { get; init; }
 }
 
-public sealed record TableRenderRow(string[] Cells, double Height, int Index);
+/// <param name="Style">The row rule that colours this row (action "style"), or null.</param>
+public sealed record TableRenderRow(string[] Cells, double Height, int Index, RowRule? Style = null);
 
 public static class Tables
 {

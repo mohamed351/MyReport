@@ -1,0 +1,19 @@
+@model Department
+@{ ViewData["Title"] = $"Delete {Model.Title}"; }
+
+<h1>Delete @Model.Title?</h1>
+
+<div class="card">
+    @if (Model.Employees.Count > 0)
+    {
+        <p class="error">@Model.Title has @Model.Employees.Count employee(s). Move them to another department before deleting it.</p>
+        <a class="button" asp-action="Index">Back</a>
+    }
+    else
+    {
+        <form method="post" asp-action="Delete" asp-route-id="@Model.Id" class="toolbar" style="margin: 0">
+            <button class="danger" type="submit">Delete</button>
+            <a class="button" asp-action="Index">Cancel</a>
+        </form>
+    }
+</div>

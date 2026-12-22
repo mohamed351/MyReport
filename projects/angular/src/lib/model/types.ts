@@ -27,6 +27,8 @@ export interface ElementStyle {
   borderWidth: number;
   borderColor: string;
   padding: number;
+  /** Rounded corners in px (text, fields and rectangles); 0 or empty = square. Also set by the desktop designer. */
+  radius?: number;
 }
 
 export type FormatKind = 'none' | 'number' | 'currency' | 'percent' | 'date' | 'datetime' | 'time';
@@ -88,6 +90,32 @@ export interface StyleRule {
   /** '' = unchanged */
   background: string;
   bold: boolean;
+}
+
+/**
+ * What a row rule does with a row that matches:
+ *  - style:  colour the row (text colour, background, bold, italic)
+ *  - hide:   don't print it; it still counts in totals and groups
+ *  - remove: leave it out of the data, so totals, groups and exports don't see it
+ */
+export type RowAction = 'style' | 'hide' | 'remove';
+
+export interface RowRule {
+  /** Condition on the row, e.g. "Status == 'Cancelled'" or "Salary > 4000". */
+  when: string;
+  action: RowAction;
+  /** style: text colour; '' = unchanged */
+  color: string;
+  /** style: background of the whole row; '' = unchanged */
+  background: string;
+  bold: boolean;
+  italic: boolean;
+  /** style: font of the row's fields, any font name (or a CSS list); empty = unchanged */
+  fontFamily?: string;
+  /** style: font size in px; empty = unchanged */
+  fontSize?: number;
+  /** style: rounded corners of the row's background, in px; 0 or empty = square */
+  radius?: number;
 }
 
 export interface TableColumn {
@@ -210,6 +238,8 @@ export interface ReportDefinition {
   parameters?: ReportParameter[];
   /** Expression applied to every data row; rows where it is false are left out, e.g. "Country == @Country". */
   filter?: string;
+  /** Rules for whole data rows (Detail rows and table rows): colour, hide or remove a row. The first rule that matches wins. */
+  rowRules?: RowRule[];
   watermark?: Watermark;
   background?: PageBackground;
 }

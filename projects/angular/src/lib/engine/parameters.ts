@@ -1,5 +1,6 @@
 import type { DataSourceDef, ReportDefinition, ReportParameter } from '../model/types';
 import { evaluate, formatValue, truthy, type EvalContext, type Row } from './expressions';
+import { isRowRemoved } from './rowRules';
 
 export type ParamValues = Record<string, unknown>;
 
@@ -83,16 +84,24 @@ export function applyParamsToDataSource(ds: DataSourceDef, params: ParamValues):
   };
 }
 
-/** Rows that pass the report filter expression (all rows when there is none). */
+/**
+ * Rows that pass the report filter expression and are not removed by a row rule (action "remove"); all rows when there
+ * is neither. Totals, groups and the CSV export all use these rows.
+ */
 export function filterRows(report: ReportDefinition, rows: Row[], params: ParamValues): Row[] {
   const f = report.filter?.trim();
-  if (!f) return rows;
+  const removing = !!report.rowRules?.some((r) => r.action === 'remove');
+  if (!f && !removing) return rows;
   const ctx = paramCtx(params);
   return rows.filter((row) => {
-    try {
-      return truthy(evaluate(f, { ...ctx, row, rows, allRows: rows }));
-    } catch {
-      return true; // an invalid filter never hides data silently; the designer shows the error
+    const rctx = { ...ctx, row, rows, allRows: rows };
+    if (f) {
+      try {
+        if (!truthy(evaluate(f, rctx))) return false;
+      } catch {
+        // an invalid filter never hides data silently; the designer shows the error
+      }
     }
+    return !removing || !isRowRemoved(report, rctx);
   });
 }

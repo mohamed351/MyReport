@@ -301,7 +301,7 @@ public static class DataLoader
         {
             var b = new SqlConnectionStringBuilder
             {
-                DataSource = (c.Server == "" ? "." : c.Server) + (c.Port is > 0 ? "," + c.Port : ""),
+                DataSource = SqlServerAddress(c.Server, c.Port),
                 InitialCatalog = c.Database, IntegratedSecurity = c.IntegratedSecurity, TrustServerCertificate = c.TrustServerCertificate,
                 Encrypt = c.Encrypt, ConnectTimeout = 15, ApplicationName = "MyReport Designer",
             };
@@ -309,6 +309,19 @@ public static class DataLoader
             cs = b.ConnectionString;
         }
         return c.Options.Trim() == "" ? cs : cs + ";" + c.Options.Trim().Trim(';');
+    }
+
+    /// <summary>
+    /// server[,port]. A port wins over an instance name (SERVER\SQL2022,1433 is whatever listens on 1433, usually the
+    /// default instance), so 1433 with an instance name is dropped: that is the default port, not a choice, and the
+    /// SQL Browser finds the instance's own port.
+    /// </summary>
+    public static string SqlServerAddress(string server, int? port)
+    {
+        var s = server.Trim() == "" ? "." : server.Trim();
+        if (s.Contains(',')) return s;                 // the port is already in the server box
+        if (port is not > 0 || (port == 1433 && s.Contains('\\'))) return s;
+        return s + "," + port;
     }
 
     public static DbConnection OpenConnection(string type, DbConnectionDef c, string? database = null)

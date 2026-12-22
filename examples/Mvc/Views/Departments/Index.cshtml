@@ -1,0 +1,32 @@
+@model List<Department>
+@{ ViewData["Title"] = "Departments"; }
+
+<div class="toolbar">
+    <h1 class="grow">Departments</h1>
+    <a class="button primary" asp-action="Create">Add department</a>
+</div>
+
+<div class="card">
+    <table>
+        <thead><tr><th>ID</th><th>Title</th><th class="num">Employees</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var d in Model)
+            {
+                <tr>
+                    <td class="muted">@d.Id</td>
+                    <td>@d.Title</td>
+                    <td class="num"><span class="badge">@d.Employees.Count</span></td>
+                    <td class="actions">
+                        <a class="link" asp-controller="Employees" asp-action="Index" asp-route-departmentId="@d.Id">Employees</a>
+                        <a class="link" asp-action="Edit" asp-route-id="@d.Id">Edit</a>
+                        <a class="link danger" asp-action="Delete" asp-route-id="@d.Id">Delete</a>
+                    </td>
+                </tr>
+            }
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="4" class="muted">No departments yet.</td></tr>
+            }
+        </tbody>
+    </table>
+</div>

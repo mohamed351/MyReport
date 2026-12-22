@@ -126,8 +126,9 @@ export class ElementBoxComponent {
       height: this.height() ?? el.h,
       boxSizing: 'border-box',
     };
+    const radius = s.radius && s.radius > 0 ? s.radius : undefined; // rounded corners
     if (el.kind === 'rect') {
-      return css({ ...box, display: 'block', border: `${s.borderWidth}px ${el.dash ?? 'solid'} ${s.borderColor}`, background: s.background });
+      return css({ ...box, display: 'block', border: `${s.borderWidth}px ${el.dash ?? 'solid'} ${s.borderColor}`, background: s.background, borderRadius: radius });
     }
     if (el.kind !== 'text' && el.kind !== 'field') return css({ ...box, display: 'block', overflow: el.kind === 'image' ? 'hidden' : undefined });
     return css({
@@ -149,6 +150,7 @@ export class ElementBoxComponent {
       wordBreak: 'break-word',
       lineHeight: LINE_HEIGHT,
       border: s.borderWidth > 0 ? `${s.borderWidth}px solid ${s.borderColor}` : undefined,
+      borderRadius: radius,
     });
   });
 

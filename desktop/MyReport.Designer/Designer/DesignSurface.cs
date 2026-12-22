@@ -158,8 +158,8 @@ public sealed class DesignSurface : Control
         var ctx = DesignContext();
         using var captionFont = new Font("Segoe UI Semibold", 8.25f);
         using var sizeFont = new Font("Segoe UI", 8.25f);
-        using var captionBrush = new SolidBrush(Color.FromArgb(228, 232, 239));
-        using var groupCaption = new SolidBrush(Color.FromArgb(232, 236, 248));
+        using var captionBrush = new SolidBrush(Theme.BandCaption);
+        using var groupCaption = new SolidBrush(Theme.GroupCaption);
         using var selectedCaption = new SolidBrush(Theme.AccentSoftStrong);
         using var accent = new SolidBrush(Theme.Accent);
         using var shadow = new SolidBrush(Color.FromArgb(18, 20, 30, 60));

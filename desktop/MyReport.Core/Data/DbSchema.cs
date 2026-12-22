@@ -53,16 +53,28 @@ public static class DbSchema
     {
         await using var conn = DataLoader.OpenConnection(type, c);
         await conn.OpenAsync(ct);
-        return $"Connected to {conn.DataSource} ({conn.ServerVersion}){(conn.Database != "" ? ", database " + conn.Database : "")}.";
+        var server = conn.DataSource;
+        if (type != "postgres")
+        {
+            // the instance actually reached: a port can lead to another instance than the name says
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT @@SERVERNAME";
+            if (await cmd.ExecuteScalarAsync(ct) is string name && name != "") server = name;
+        }
+        return $"Connected to {server} ({conn.ServerVersion}){(conn.Database != "" ? ", database " + conn.Database : "")}.";
     }
 
+    /// <summary>
+    /// Every database on the server (SQL Server: also offline ones and ones this login has no user in; the error comes
+    /// when one of them is opened). System databases last. A login sees only master and tempdb without VIEW ANY DATABASE.
+    /// </summary>
     public static async Task<List<string>> ListDatabasesAsync(string type, DbConnectionDef c, CancellationToken ct = default)
     {
         await using var conn = DataLoader.OpenConnection(type, c, type == "postgres" ? (c.Database == "" ? "postgres" : c.Database) : "");
         await conn.OpenAsync(ct);
         var sql = type == "postgres"
             ? "SELECT datname FROM pg_database WHERE NOT datistemplate AND datallowconn ORDER BY datname"
-            : "SELECT name FROM sys.databases WHERE HAS_DBACCESS(name) = 1 ORDER BY CASE WHEN database_id <= 4 THEN 1 ELSE 0 END, name";
+            : "SELECT name FROM sys.databases ORDER BY CASE WHEN database_id <= 4 THEN 1 ELSE 0 END, name";
         return await QueryAsync(conn, sql, r => r.GetString(0), ct);
     }
 

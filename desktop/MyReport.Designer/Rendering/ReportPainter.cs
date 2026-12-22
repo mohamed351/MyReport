@@ -161,6 +161,20 @@ public static class ReportPainter
         g.FillRectangle(b, r);
     }
 
+    /// <summary>A fill with rounded corners (<paramref name="radius"/> 0 = square), e.g. a row coloured by a row rule.</summary>
+    private static void Fill(Graphics g, string? color, RectangleF r, double radius)
+    {
+        if (radius <= 0) { Fill(g, color, r); return; }
+        var c = ParseColor(color);
+        if (c.IsEmpty) return;
+        var state = g.Save();
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = RoundRect(r, (float)Math.Min(radius, Math.Min(r.Width, r.Height) / 2));
+        using var b = new SolidBrush(c);
+        g.FillPath(b, path);
+        g.Restore(state);
+    }
+
     /// <summary>Which sides of a box get its border: "all" or empty = every side, "none", or any of top right bottom left.</summary>
     public static (bool Top, bool Right, bool Bottom, bool Left) BorderSides(ElementStyle s)
     {
@@ -265,7 +279,11 @@ public static class ReportPainter
                 {
                     using var b = new SolidBrush(Color.FromArgb(240, 242, 246));
                     g.FillRectangle(b, r);
-                    TextLayout.DrawText(g, content == "" ? "Image" : "Image: " + content, TextLayout.GetFont("Segoe UI", 11, false, false), Color.Gray, r, "center", "middle", 11);
+                    // a data URL is kilobytes of base64: name its kind, not its bytes (SVG can't be drawn here)
+                    var what = content == "" ? "Image"
+                        : MyReport.Engine.Images.Normalize(content) is var n && n.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? "Image (" + n[5..Math.Max(5, n.IndexOfAny([';', ','], 5))] + ")"
+                        : "Image: " + content;
+                    TextLayout.DrawText(g, what, TextLayout.GetFont("Segoe UI", 11, false, false), Color.Gray, r, "center", "middle", 11);
                 }
                 break;
             }
@@ -314,16 +332,17 @@ public static class ReportPainter
         using var gridPen = new Pen(grid ? gridColor : Color.Transparent, 1);
 
         var y = r.Top;
-        void DrawRow(string[] cells, float h, string? background, Color fore, Font f)
+        void DrawRow(string[] cells, float h, string? background, Color fore, Font f, double radius = 0, double? fontSize = null)
         {
-            if (!string.IsNullOrEmpty(background)) Fill(g, background, new RectangleF(r.Left, y, r.Width, h));
+            var size = fontSize ?? el.Style.FontSize;
+            if (!string.IsNullOrEmpty(background)) Fill(g, background, new RectangleF(r.Left, y, r.Width, h), radius);
             var x = r.Left;
             for (var i = 0; i < widths.Length; i++)
             {
                 var w = (float)widths[i];
                 var cell = new RectangleF(x, y, w, h);
                 var box = RectangleF.Inflate(cell, -pad - (grid ? 0.5f : 0), -pad - (grid ? 0.5f : 0));
-                TextLayout.DrawText(g, i < cells.Length ? cells[i] : "", f, fore, box, t.Columns[i].Align, el.Style.VAlign, el.Style.FontSize);
+                TextLayout.DrawText(g, i < cells.Length ? cells[i] : "", f, fore, box, t.Columns[i].Align, el.Style.VAlign, size);
                 if (grid)
                 {
                     g.DrawLine(gridPen, x + w - 0.5f, y, x + w - 0.5f, y + h);
@@ -338,7 +357,15 @@ public static class ReportPainter
         foreach (var row in d.Rows)
         {
             var bg = row.Index % 2 == 1 && t.StripeBackground != "transparent" ? t.StripeBackground : el.Style.Background;
-            DrawRow(row.Cells, (float)row.Height, bg, color, font);
+            if (row.Style is { } rule)
+            {
+                // a row rule: its background (rounded or not), text colour, font, bold and italic
+                if (RowRules.HasBackground(rule)) bg = rule.Background;
+                var styled = RowRules.Apply(new ReportElement { Kind = "text", Style = el.Style }, rule).Style;
+                var f = rule.Bold || rule.Italic || rule.ChangesFont ? TextLayout.GetFont(styled.FontFamily, styled.FontSize, styled.Bold, styled.Italic) : font;
+                DrawRow(row.Cells, (float)row.Height, bg, rule.Color.Trim() != "" ? ParseColor(rule.Color) : color, f, RowRules.HasBackground(rule) ? RowRules.Radius(rule) : 0, styled.FontSize);
+            }
+            else DrawRow(row.Cells, (float)row.Height, bg, color, font);
         }
         if (d.Footer != null)
         {
@@ -434,6 +461,11 @@ public static class ReportPainter
         if (drawBg && !bgInFront) DrawBackground(g, bg, bounds, null, doc.BackgroundImage);
         if (page.Watermark && doc.Watermark.Layer == "behind") DrawWatermark(g, doc, bounds);
 
+        foreach (var band in page.Bands)
+        {
+            // a Detail row coloured by a row rule: the whole row's strip, behind its elements
+            if (band.Background != null) Fill(g, band.Background, new RectangleF((float)p.MarginLeft, (float)band.Top, (float)(p.Width - p.MarginLeft - p.MarginRight), (float)band.Height), band.BackgroundRadius);
+        }
         foreach (var band in page.Bands)
         foreach (var it in band.Items)
         {

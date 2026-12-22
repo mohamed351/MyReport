@@ -1,0 +1,31 @@
+@model ReportsPage
+@{
+    ViewData["Title"] = "Reports";
+    ViewData["MainClass"] = "wide";
+    var byDepartment = Model.Report == ReportsPage.ByDepartment;
+    // Empty = NULL = every department (dbo.rpt_EmployeesByDepartment @DepartmentID = NULL).
+    object parameters = byDepartment ? new { DepartmentID = Model.DepartmentId?.ToString() ?? "" } : new { };
+    var csv = $"/myreport/export/csv?report={Uri.EscapeDataString(Model.Report)}"
+              + (byDepartment && Model.DepartmentId is { } id ? $"&DepartmentID={id}" : "");
+}
+
+<form method="get" class="toolbar">
+    <select name="report" asp-items="Model.Reports" onchange="this.form.submit()"></select>
+    @if (byDepartment)
+    {
+        <select name="departmentId" onchange="this.form.submit()"
+                asp-items="Model.Departments.Select(d => { d.Selected = d.Value == Model.DepartmentId?.ToString(); return d; })">
+            <option value="">All departments</option>
+        </select>
+    }
+    <noscript><button type="submit">Show</button></noscript>
+    <span class="grow"></span>
+    <a class="button" href="@csv">CSV</a>
+    <a class="button" href="/myreport/render/@Model.Report@(byDepartment && Model.DepartmentId is { } d ? $"?DepartmentID={d}" : "")" target="_blank">Server HTML</a>
+</form>
+
+@* The tag helper writes the viewer and its script; the connection string never reaches the browser. *@
+<myreport-viewer asp-report="@Model.Report"
+                 asp-connection="Company"
+                 asp-params="parameters"
+                 asp-height="calc(100vh - 130px)" />

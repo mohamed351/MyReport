@@ -23,7 +23,15 @@ import type { ViewPage } from './render';
         <ng-container *ngTemplateOutlet="wm" />
       }
       @for (b of page().bands; track $index) {
-        <div style="position: absolute" [style.left.px]="p.marginLeft" [style.top.px]="b.top" [style.width.px]="contentWidth()" [style.height.px]="b.height">
+        <div
+          style="position: absolute"
+          [style.left.px]="p.marginLeft"
+          [style.top.px]="b.top"
+          [style.width.px]="contentWidth()"
+          [style.height.px]="b.height"
+          [style.background]="b.background ?? null"
+          [style.border-radius.px]="b.background ? (b.backgroundRadius ?? null) : null"
+        >
           @for (it of b.items; track it.key) {
             <rpt-element
               [el]="it.el"

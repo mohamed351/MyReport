@@ -5,6 +5,8 @@ import { evaluate, getPath, renderTemplate, truthy, type EvalContext, type Row }
 import { resolveImage } from '../../engine/images';
 import type { TableRenderData } from '../../engine/table';
 import type { ParamValues } from '../../engine/parameters';
+import { applyRowStyle, hasRowRules, rowBackground, rowRadius, rowStyleFor } from '../../engine/rowRules';
+import type { RowRule } from '../../model/types';
 
 export interface ViewItem {
   /** Unique within the document: page:band:element. Used for find highlights. */
@@ -23,6 +25,10 @@ export interface ViewBand {
   top: number;
   height: number;
   items: ViewItem[];
+  /** A Detail row's background from a row rule (drawn behind its elements). */
+  background?: string;
+  /** Rounded corners of `background`, in px. */
+  backgroundRadius?: number;
 }
 
 export interface ViewPage {
@@ -65,25 +71,38 @@ function holds(expr: string | undefined, ctx: EvalContext): boolean {
 }
 
 /** Evaluates the visible slice of a table into cell strings. */
-function tableData(item: PlacedElement, ctx: EvalContext): TableRenderData | undefined {
+function tableData(report: ReportDefinition, item: PlacedElement, ctx: EvalContext): TableRenderData | undefined {
   const p = item.table;
   const t = item.el.table;
   if (!p || !t) return undefined;
   const all = ctx.rows;
+  const rules = !p.pivoted && hasRowRules(report);
   return {
     header: p.header ? t.columns.map((c) => renderTemplate(c.header, ctx, NO_FORMAT)) : null,
     headerHeight: p.headerHeight,
     rows: p.rows.map((row, i) => {
       const rctx = { ...ctx, row, rowNumber: p.startIndex + i + 1 };
-      return { cells: t.columns.map((c) => renderTemplate(c.text, rctx, c.format)), height: p.rowHeights[i], index: p.startIndex + i };
+      return {
+        cells: t.columns.map((c) => renderTemplate(c.text, rctx, c.format)),
+        height: p.rowHeights[i],
+        index: p.startIndex + i,
+        style: rules ? rowStyleFor(report, rctx) : undefined,
+      };
     }),
     footer: p.footer ? t.columns.map((c) => renderTemplate(c.footer, { ...ctx, rows: all, row: all[all.length - 1] }, c.format)) : null,
     footerHeight: p.footerHeight,
   };
 }
 
-function evaluateItem(key: string, it: PlacedElement, ctx: EvalContext, lastValue: Map<string, string>): ViewItem {
-  let el: ReportElement = it.el;
+function evaluateItem(
+  report: ReportDefinition,
+  key: string,
+  it: PlacedElement,
+  ctx: EvalContext,
+  lastValue: Map<string, string>,
+  rowStyle: RowRule | undefined,
+): ViewItem {
+  let el: ReportElement = applyRowStyle(it.el, rowStyle);
   // Images: a URL, a file, base64 text or bytes from the data (a database image column), turned into something <img> shows.
   let content = ['line', 'rect', 'table', 'chart'].includes(el.kind) ? '' : el.kind === 'image' ? resolveImage(el.text, ctx) : renderTemplate(el.text, ctx, el.format);
 
@@ -105,7 +124,7 @@ function evaluateItem(key: string, it: PlacedElement, ctx: EvalContext, lastValu
   // Chart titles may contain fields, e.g. "Sales in {Country}".
   if (el.chart) el = { ...el, chart: { ...el.chart, title: renderTemplate(el.chart.title, ctx, NO_FORMAT) } };
 
-  const td = tableData(it, ctx);
+  const td = tableData(report, it, ctx);
   const text =
     el.kind === 'barcode' || el.kind === 'qrcode' || el.kind === 'image'
       ? ''
@@ -130,12 +149,16 @@ export function buildDocument(report: ReportDefinition, rows: Row[], params: Par
       watermark: wm.enabled && (wm.kind === 'image' ? !!wm.image : !!wm.text) && (wm.pages === 'all' || pg.index === 0),
       bands: pg.bands.map((pb, bi) => {
         const ctx = contextFor(pb, pg, layout.length);
+        // A Detail band is one data row: a "style" row rule colours it.
+        const rowStyle = pb.band.type === 'detail' && hasRowRules(report) ? rowStyleFor(report, ctx) : undefined;
         return {
           top: pb.top,
           height: pb.height,
+          background: rowBackground(rowStyle),
+          backgroundRadius: rowRadius(rowStyle) || undefined,
           items: pb.items
             .filter((it) => holds(it.el.visibleWhen, ctx))
-            .map((it) => evaluateItem(`${pg.index}:${bi}:${it.el.id}`, it, ctx, lastValue)),
+            .map((it) => evaluateItem(report, `${pg.index}:${bi}:${it.el.id}`, it, ctx, lastValue, rowStyle)),
         };
       }),
     };
