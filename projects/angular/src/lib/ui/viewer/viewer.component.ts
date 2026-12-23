@@ -157,7 +157,11 @@ const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3];
                 @for (pg of doc().pages; track pg.index) {
                   <button class="thumb" [class.on]="pg.index === current()" (click)="goTo(pg.index)">
                     <div class="thumb-page" [style.zoom]="thumbScale()">
-                      <rpt-page-view [page]="pg" [settings]="settings()" [watermark]="watermark()" [background]="background()" [watermarkText]="doc().watermarkText" [backgroundImage]="doc().backgroundImage" [watermarkImage]="doc().watermarkImage" />
+                      @if (nearThumb(pg.index)) {
+                        <rpt-page-view [page]="pg" [settings]="settings()" [watermark]="watermark()" [background]="background()" [watermarkText]="doc().watermarkText" [backgroundImage]="doc().backgroundImage" [watermarkImage]="doc().watermarkImage" />
+                      } @else {
+                        <div class="rpt-page" [style.width.px]="settings().width" [style.height.px]="pg.height"></div>
+                      }
                     </div>
                     <span>{{ pg.index + 1 }}</span>
                   </button>
@@ -177,18 +181,23 @@ const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3];
           }
           <div class="viewer-pages mode-{{ mode() }}" [style.zoom]="zoom()">
             @for (pg of shownPages(); track pg.index) {
-              <rpt-page-view
-                [attr.data-page]="pg.index"
-                [page]="pg"
-                [settings]="settings()"
-                [watermark]="watermark()"
-                [background]="background()"
-                [watermarkText]="doc().watermarkText"
-                [backgroundImage]="doc().backgroundImage"
-                [watermarkImage]="doc().watermarkImage"
-                [highlights]="highlightSet()"
-                [active]="activeKey()"
-              />
+              @if (near(pg.index)) {
+                <rpt-page-view
+                  [attr.data-page]="pg.index"
+                  [page]="pg"
+                  [settings]="settings()"
+                  [watermark]="watermark()"
+                  [background]="background()"
+                  [watermarkText]="doc().watermarkText"
+                  [backgroundImage]="doc().backgroundImage"
+                  [watermarkImage]="doc().watermarkImage"
+                  [highlights]="highlightSet()"
+                  [active]="activeKey()"
+                />
+              } @else {
+                <!-- a page far from view: an empty box of the same size (large reports stay fast) -->
+                <div class="rpt-page" [attr.data-page]="pg.index" [style.width.px]="settings().width" [style.height.px]="pg.height"></div>
+              }
             }
           </div>
         </div>
@@ -279,6 +288,32 @@ export class ViewerComponent {
     return typeof z === 'number' ? (ZOOM_STEPS.includes(z) ? String(z) : 'custom') : z;
   });
   protected readonly thumbScale = computed(() => 150 / this.settings().width);
+
+  // --- Large reports: only pages near the view get their content ---------------------------------
+
+  /** Reports up to this many pages render every page, as before. */
+  private static readonly VIRTUAL_FROM = 40;
+  /** Print and HTML export need every page in the DOM. */
+  private readonly renderAll = signal(false);
+  /** The pages to fill: from a little above the current one to a little past the bottom of the viewport. */
+  private readonly window = computed(() => {
+    const s = this.settings();
+    const perRow = this.mode() === 'two' ? 2 : 1;
+    const pageH = Math.max(50, (this.doc().pages[0]?.height ?? s.height) * this.zoom());
+    const inView = Math.ceil(this.viewport().h / pageH) + 1;
+    const cur = this.current();
+    return { from: cur - 2 * perRow, to: cur + (inView + 2) * perRow };
+  });
+
+  protected near(i: number): boolean {
+    if (this.renderAll() || this.mode() === 'single' || this.pageCount() <= ViewerComponent.VIRTUAL_FROM) return true;
+    const w = this.window();
+    return i >= w.from && i <= w.to;
+  }
+
+  protected nearThumb(i: number): boolean {
+    return this.pageCount() <= ViewerComponent.VIRTUAL_FROM || Math.abs(i - this.current()) <= 15;
+  }
 
   // Find: every item whose text contains the query.
   protected readonly matches = computed(() => {
@@ -408,11 +443,18 @@ export class ViewerComponent {
     const m = this.matches()[this.matchIndex()];
     if (!m) return;
     if (this.mode() === 'single') this.current.set(m.page);
-    setTimeout(() => {
+    const reveal = (retry: boolean) => {
       const el = this.scroll().nativeElement.querySelector<HTMLElement>(`[data-key="${m.key}"]`);
+      if (!el && retry) {
+        // a far page of a large report has no content yet: go there first, then find the match
+        this.goTo(m.page);
+        setTimeout(() => reveal(false), 30);
+        return;
+      }
       el?.scrollIntoView({ block: 'center', inline: 'nearest' });
       this.onScroll();
-    });
+    };
+    setTimeout(() => reveal(true));
   }
 
   // --- Print & export -------------------------------------------------------------------------
@@ -423,14 +465,16 @@ export class ViewerComponent {
     const zoom = this.zoomMode();
     this.mode.set('continuous');
     this.zoomMode.set(1);
+    this.renderAll.set(true);
     setTimeout(() => {
       try {
         fn();
       } finally {
+        this.renderAll.set(false);
         this.mode.set(mode);
         this.zoomMode.set(zoom);
       }
-    }, 60);
+    }, this.pageCount() > ViewerComponent.VIRTUAL_FROM ? 250 : 60);
   }
 
   protected print(): void {

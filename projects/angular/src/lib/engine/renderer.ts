@@ -1,6 +1,7 @@
 import type { Band, BandType, ReportDefinition, ReportElement } from '../model/types';
 import { getPath, renderTemplate, type EvalContext, type Row } from './expressions';
 import { canGrow, measureTextHeight } from './measure';
+import { compareNaturalBase } from './intl';
 import { columnWidths, tableCellStyle } from './table';
 import { crosstabAsTable } from './crosstab';
 import { filterRows, type ParamValues } from './parameters';
@@ -97,7 +98,8 @@ function tableRowHeight(table: ReportElement, widths: number[], base: number, te
     if (!tpl) return;
     const text = renderTemplate(tpl, ctx, header ? { kind: 'none', decimals: 0, currency: '' } : cols[i].format);
     // a row rule's font (and bold/italic) on this row
-    const probe: ReportElement = applyRowStyle({ ...table, kind: 'text', w: widths[i], style: tableCellStyle(table, header) }, rowStyle);
+    // h = the row's height: text that fits it does not grow the row
+    const probe: ReportElement = applyRowStyle({ ...table, kind: 'text', w: widths[i], h: base, style: tableCellStyle(table, header) }, rowStyle);
     h = Math.max(h, measureTextHeight(text, probe));
   });
   return h;
@@ -108,7 +110,7 @@ function compare(a: unknown, b: unknown): number {
   if (a == null) return -1;
   if (b == null) return 1;
   if (typeof a === 'number' && typeof b === 'number') return a - b;
-  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+  return compareNaturalBase(String(a), String(b));
 }
 
 function sortRows(r: ReportDefinition, rows: Row[]): Row[] {
@@ -117,9 +119,14 @@ function sortRows(r: ReportDefinition, rows: Row[]): Row[] {
     ...r.sort.filter((s) => s.field).map((s) => ({ field: s.field, dir: s.direction })),
   ];
   if (!keys.length) return rows;
+  // read each row's sort values once, not on every comparison
+  const vals = new Map<Row, unknown[]>(rows.map((row) => [row, keys.map((k) => getPath(row, k.field))]));
   return [...rows].sort((a, b) => {
-    for (const k of keys) {
-      const c = compare(getPath(a, k.field), getPath(b, k.field));
+    const va = vals.get(a)!;
+    const vb = vals.get(b)!;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const c = compare(va[i], vb[i]);
       if (c) return k.dir === 'desc' ? -c : c;
     }
     return 0;
@@ -305,10 +312,10 @@ export function paginate(report: ReportDefinition, inputRows: Row[], params: Par
           cur.bands.push({ band, top: y, height: tail, ctx, items: belowEls.map((el) => ({ el, top: el.y - tableBottom, height: el.h })) });
           y += tail;
         }
-        cur.rows.push(...data);
+        for (const row of data) cur.rows.push(row); // not push(...data): a big table would overflow the stack
         return;
       }
-      cur.rows.push(...data.slice(start, i));
+      for (let k = start; k < i; k++) cur.rows.push(data[k]);
       startPage();
       first = false;
     }

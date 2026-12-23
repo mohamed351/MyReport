@@ -135,7 +135,7 @@ export const emptyDataSource = (): DataSourceDef => ({
   orderby: '',
   expand: '',
   top: null,
-  maxRows: 5000,
+  maxRows: 100_000,
   query: '',
   queryParams: '',
 });

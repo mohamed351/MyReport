@@ -1,5 +1,6 @@
 import type { ChartSpec } from '../model/types';
 import { aggregate, getPath, type Row } from './expressions';
+import { compareNatural } from './intl';
 
 /** Validated categorical palette (light surface), assigned in fixed order — never cycled. */
 export const SERIES_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
@@ -31,7 +32,7 @@ export function chartData(spec: ChartSpec, rows: Row[]): ChartData {
     values: fields.map((f) => toNum(aggregate(spec.aggregate, f, groups.get(name)!))),
   }));
 
-  if (spec.sort === 'category') cats.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (spec.sort === 'category') cats.sort((a, b) => compareNatural(a.name, b.name));
   else if (spec.sort === 'valueDesc') cats.sort((a, b) => b.values[0] - a.values[0]);
   else if (spec.sort === 'valueAsc') cats.sort((a, b) => a.values[0] - b.values[0]);
 

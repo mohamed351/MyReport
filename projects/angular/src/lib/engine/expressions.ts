@@ -1,4 +1,5 @@
 import type { FormatSpec } from '../model/types';
+import { compareNatural, formatDate, formatDateTime, formatNumber, formatTime } from './intl';
 
 export type Row = Record<string, unknown>;
 
@@ -268,7 +269,7 @@ function compare(a: unknown, b: unknown): number {
   const na = numLike(a);
   const nb = numLike(b);
   if (na !== null && nb !== null) return na - nb;
-  return String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true });
+  return compareNatural(String(a ?? ''), String(b ?? ''));
 }
 
 function equals(a: unknown, b: unknown): boolean {
@@ -517,10 +518,11 @@ function reduceAggregate(fn: string, values: unknown[]): unknown {
       return nums.reduce((a, b) => a + b, 0);
     case 'avg':
       return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+    // reduce, not Math.min(...nums): spreading 100,000 values overflows the stack
     case 'min':
-      return nums.length ? Math.min(...nums) : null;
+      return nums.length ? nums.reduce((a, b) => (b < a ? b : a)) : null;
     case 'max':
-      return nums.length ? Math.max(...nums) : null;
+      return nums.length ? nums.reduce((a, b) => (b > a ? b : a)) : null;
   }
   throw new Error(`Unknown aggregate ${fn}`);
 }
@@ -622,7 +624,7 @@ export function formatValue(v: unknown, f: FormatSpec): string {
       case 'percent': {
         const n = toNumber(v);
         if (Number.isNaN(n)) return String(v);
-        return n.toLocaleString(undefined, {
+        return formatNumber(n, {
           style: f.kind === 'number' ? 'decimal' : f.kind,
           currency: f.kind === 'currency' ? f.currency || 'USD' : undefined,
           minimumFractionDigits: d,
@@ -634,15 +636,15 @@ export function formatValue(v: unknown, f: FormatSpec): string {
       case 'time': {
         const dt = toDate(v);
         if (!dt) return String(v);
-        if (f.kind === 'date') return dt.toLocaleDateString();
-        if (f.kind === 'time') return dt.toLocaleTimeString();
-        return dt.toLocaleString();
+        if (f.kind === 'date') return formatDate(dt);
+        if (f.kind === 'time') return formatTime(dt);
+        return formatDateTime(dt);
       }
     }
   } catch {
     return String(v);
   }
-  if (v instanceof Date) return v.toLocaleString();
+  if (v instanceof Date) return formatDateTime(v);
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if (typeof v === 'number' && !Number.isInteger(v)) return String(Math.round(v * 1e6) / 1e6);
   if (typeof v === 'object') return JSON.stringify(v);

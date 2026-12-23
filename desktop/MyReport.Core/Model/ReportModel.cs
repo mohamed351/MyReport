@@ -329,7 +329,8 @@ public sealed class DataSourceDef : JsonObject
     public string Orderby { get; set; } = "";
     public string Expand { get; set; } = "";
     public int? Top { get; set; }
-    public int MaxRows { get; set; } = 5000;
+    [Description("Most rows read (a safety cap). When the data has more, a warning says so.")]
+    public int MaxRows { get; set; } = 100_000;
     public string? Query { get; set; } = "";
     public string? QueryParams { get; set; } = "";
     // ── desktop: direct database ──

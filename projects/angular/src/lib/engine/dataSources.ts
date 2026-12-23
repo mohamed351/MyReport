@@ -180,15 +180,18 @@ export async function loadData(ds: DataSourceDef, signal?: AbortSignal, extraHea
     requestUrl = buildODataUrl(ds);
     rows = [];
     let next: string | undefined = requestUrl;
-    const max = ds.maxRows || 5000;
+    const max = ds.maxRows || 100_000;
     while (next && rows.length < max) {
       const json: any = await fetchJson(next, headers, signal);
       root ??= json;
       const page: Row[] = json.value ?? json.d?.results ?? (Array.isArray(json.d) ? json.d : json.d ? [json.d] : []);
-      rows.push(...page);
+      for (const r of page) rows.push(r); // push(...page) overflows the stack on very large pages
       const link: string | undefined = json['@odata.nextLink'] ?? json['odata.nextLink'] ?? json.d?.__next;
       next = link && !ds.top ? new URL(link, next).toString() : undefined;
     }
+    // more rows than the cap (a cap of 1,000 or less is a sample: no warning)
+    if ((rows.length > max || (rows.length === max && next)) && max > 1000)
+      warning = `Only the first ${max.toLocaleString()} rows were read: the data has more. Raise Max rows in the data source to read them all.`;
     rows = rows.slice(0, max);
   }
   return { rows, fields: inferFields(rows), requestUrl, warning, root };

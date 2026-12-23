@@ -34,8 +34,10 @@ export function measureTextHeight(text: string, el: ReportElement): number {
 
   let lines = 0;
   for (const para of text.split('\n')) lines += countLines(para, width, measure);
-  // +1px slack so rounding differences between canvas and DOM never clip the last line.
-  return Math.ceil(lines * s.fontSize * LINE_HEIGHT + inset + 1);
+  const needed = lines * s.fontSize * LINE_HEIGHT + inset;
+  // Text that fits its box keeps the box's height (no growth from rounding); text that grows gets +1px slack so
+  // rounding differences between canvas and DOM never clip the last line.
+  return needed <= el.h ? needed : Math.ceil(needed + 1);
 }
 
 function countLines(para: string, width: number, measure: (t: string) => number): number {
