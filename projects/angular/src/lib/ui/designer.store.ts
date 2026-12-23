@@ -20,6 +20,37 @@ export interface DataState {
   error?: string;
 }
 
+export type ArrangeHow = 'front' | 'back' | 'forward' | 'backward';
+
+const overlaps = (a: ReportElement, b: ReportElement) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Returns the band's elements reordered; elements whose id is in `ids` are moved. */
+export function arrangeList(list: ReportElement[], ids: Set<string>, how: ArrangeHow): ReportElement[] {
+  const picked = list.filter((e) => ids.has(e.id));
+  if (!picked.length) return list;
+  if (how === 'front') return [...list.filter((e) => !ids.has(e.id)), ...picked];
+  if (how === 'back') return [...picked, ...list.filter((e) => !ids.has(e.id))];
+  const out = [...list];
+  const dir = how === 'forward' ? 1 : -1;
+  for (const el of dir > 0 ? [...picked].reverse() : picked) {
+    const i = out.indexOf(el);
+    let target = -1;
+    for (let j = i + dir; j >= 0 && j < out.length; j += dir) {
+      if (ids.has(out[j].id)) break; // never jump over another selected element
+      if (target < 0) target = j; // fallback: the neighbour
+      if (overlaps(el, out[j])) {
+        target = j;
+        break;
+      }
+    }
+    if (target < 0) continue;
+    out.splice(i, 1);
+    out.splice(target, 0, el);
+  }
+  return out;
+}
+
 export const GRID = 8;
 const HISTORY_LIMIT = 100;
 
@@ -271,6 +302,22 @@ export class DesignerStore {
 
   select(s: Selection): void {
     this.selection.set(s);
+  }
+
+  /**
+   * Changes the drawing order of the selected elements inside their band (later = on top).
+   * forward/backward step past the next overlapping element, like most drawing tools.
+   */
+  arrange(how: ArrangeHow): void {
+    const ids = new Set(this.selection().elementIds);
+    if (!ids.size) return;
+    const cur = this.report();
+    const changed = cur.bands.some((b) => {
+      const next = arrangeList(b.elements, ids, how);
+      return next.some((el, i) => el !== b.elements[i]);
+    });
+    if (!changed) return;
+    this.update((r) => r.bands.forEach((b) => (b.elements = arrangeList(b.elements, ids, how))));
   }
 
   snapValue(v: number): number {

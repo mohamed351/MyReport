@@ -269,7 +269,11 @@ export class MyReportDesignerComponent {
 
     const selectedEls = () => report.bands.flatMap((b) => b.elements.filter((x) => ids.includes(x.id)));
 
-    if (key === 'delete' || key === 'backspace') {
+    if (ctrl && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
+      e.preventDefault();
+      const up = e.code === 'BracketRight';
+      store.arrange(up ? (e.shiftKey ? 'front' : 'forward') : e.shiftKey ? 'back' : 'backward');
+    } else if (key === 'delete' || key === 'backspace') {
       e.preventDefault();
       store.update((r) => r.bands.forEach((b) => (b.elements = b.elements.filter((x) => !ids.includes(x.id)))));
     } else if (ctrl && key === 'c') {

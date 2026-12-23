@@ -98,6 +98,14 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
           Can grow (fit long text)
         </label>
       }
+      <div class="prop-row"><span>Arrange</span>
+        <div class="prop-value btn-group">
+          <button (click)="store.arrange('front')" title="Bring to front (Ctrl+Shift+])">⤒ Front</button>
+          <button (click)="store.arrange('forward')" title="Bring forward (Ctrl+])">↑</button>
+          <button (click)="store.arrange('backward')" title="Send backward (Ctrl+[)">↓</button>
+          <button (click)="store.arrange('back')" title="Send to back (Ctrl+Shift+[)">⤓ Back</button>
+        </div>
+      </div>
     </section>
 
     @if (isTable()) {
@@ -249,7 +257,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
   `,
 })
 export class ElementPropsComponent {
-  private readonly store = inject(DesignerStore);
+  protected readonly store = inject(DesignerStore);
   readonly el = input.required<ReportElement>();
   readonly count = input(1);
 
