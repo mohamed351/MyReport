@@ -172,6 +172,7 @@ public sealed class MainForm : Form
             M("&Report",
                 I("&Data source…", EditDataSource, Keys.Control | Keys.Shift | Keys.D),
                 I("Reload data", () => _ = LoadDataAsync(), Keys.Control | Keys.R),
+                I("&Analyze data (insights, AI)…", () => InsightsForm.Open(this, () => _report, BaseDir, ApplyFromAi), Keys.F7),
                 I("&Groups…", EditGroups, Keys.Control | Keys.G),
                 I("&Parameters…", EditParameters),
                 PageMenu(),
