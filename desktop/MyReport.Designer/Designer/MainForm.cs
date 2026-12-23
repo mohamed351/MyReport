@@ -144,6 +144,7 @@ public sealed class MainForm : Form
             M("&File",
                 I("&New", () => { if (ConfirmDiscard()) SetReport(Defaults.NewReport(), null); }, Keys.Control | Keys.N),
                 I("&Open…", OpenDialog, Keys.Control | Keys.O),
+                I("&Import Crystal / Stimulsoft…", () => { if (ConfirmDiscard() && ImportForm.Run(this) is { } imported) { SetReport(imported, null); _dirty = true; UpdateTitle(); } }),
                 I("&Save", () => Save(false), Keys.Control | Keys.S),
                 I("Save &as…", () => Save(true), Keys.Control | Keys.Shift | Keys.S),
                 S(),

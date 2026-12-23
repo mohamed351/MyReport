@@ -46,6 +46,7 @@ public static class MyReportEndpoints
     /// GET  {base}/view/{path}?p=v     a full-page viewer (a link to send someone)
     /// GET  {base}/render/{path}?p=v   the report as HTML rendered on the server (no JavaScript; print / Save as PDF)
     /// GET|POST {base}/export/{format} html | csv | json
+    /// POST {base}/import              a Stimulsoft .mrt or Crystal RptToXml file → { report, source, warnings }
     /// </code>
     /// Returns the route group: add .RequireAuthorization(), .RequireCors(…) or rate limiting to it.
     /// </summary>
@@ -76,7 +77,7 @@ public static class MyReportEndpoints
             name = "MyReport server",
             version = typeof(MyReportEndpoints).Assembly.GetName().Version?.ToString(3),
             viewerScript = o.Value.ServeViewerScript && ViewerScript.Value != null,
-            endpoints = new[] { "GET reports", "GET reports/{path}", "POST data", "GET view/{path}", "GET render/{path}", "GET|POST export/{format}", "GET viewer.js" },
+            endpoints = new[] { "GET reports", "GET reports/{path}", "POST data", "GET view/{path}", "GET render/{path}", "GET|POST export/{format}", "POST import", "GET viewer.js" },
         })).ExcludeFromDescription();
 
         group.MapGet("/viewer.js", (HttpContext http, IOptions<MyReportOptions> o) =>
@@ -107,6 +108,42 @@ public static class MyReportEndpoints
             var def = await store.GetAsync(path, ct) ?? throw new ReportException(404, $"There is no report \"{path}\".");
             return Results.Json(engine.ForClient(def), ReportServerJson.Options);
         });
+
+        group.MapPost("/import", async (HttpContext http, IOptions<MyReportOptions> o, CancellationToken ct) =>
+        {
+            if (!o.Value.EnableImport) throw new ReportException(404, "Import is turned off.");
+            const int max = 20 * 1024 * 1024;
+            if (http.Request.ContentLength > max) throw new ReportException(400, "The file is too large (20 MB at most).");
+            string text;
+            if (http.Request.HasFormContentType)
+            {
+                var form = await http.Request.ReadFormAsync(ct);
+                var file = form.Files.FirstOrDefault() ?? throw new ReportException(400, "Send the report file in the body or as a form file.");
+                using var r = new StreamReader(file.OpenReadStream());
+                text = await r.ReadToEndAsync(ct);
+            }
+            else
+            {
+                using var r = new StreamReader(http.Request.Body);
+                var sb = new System.Text.StringBuilder();
+                var buf = new char[81920];
+                int n;
+                while ((n = await r.ReadAsync(buf.AsMemory(), ct)) > 0)
+                {
+                    sb.Append(buf, 0, n);
+                    if (sb.Length > max) throw new ReportException(400, "The file is too large (20 MB at most).");
+                }
+                text = sb.ToString();
+            }
+            MyReport.Import.ImportResult res;
+            try { res = MyReport.Import.ReportImporter.Import(text, http.Request.Query["name"].ToString()); }
+            catch (Exception e) when (e is FormatException or System.Xml.XmlException or JsonException)
+            {
+                throw new ReportException(400, e.Message);
+            }
+            using var doc = JsonDocument.Parse(MyReport.Model.ReportJson.Serialize(res.Report));
+            return Results.Json(new { report = doc.RootElement.Clone(), source = res.Source, warnings = res.Warnings }, ReportServerJson.Options);
+        }).DisableAntiforgery();
 
         group.MapPost("/data", async (ReportHttpRequest body, HttpContext http, IReportEngine engine, CancellationToken ct) =>
         {

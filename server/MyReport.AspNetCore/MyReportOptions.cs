@@ -84,6 +84,12 @@ public sealed class MyReportOptions
     public bool EnableReportList { get; set; } = true;
 
     /// <summary>
+    /// Converts Stimulsoft .mrt and Crystal (RptToXml) files at POST {base}/import (the file in the body; the answer is
+    /// { report, source, warnings }). Nothing is saved or run. Default true; turn off where no one designs reports.
+    /// </summary>
+    public bool EnableImport { get; set; } = true;
+
+    /// <summary>
     /// Runs before every report: check access, set parameters the user may not choose (tenant, user id), or pick the
     /// connection. Throw <see cref="ReportException"/> (or call <see cref="ReportRunContext.Deny"/>) to refuse.
     /// </summary>
