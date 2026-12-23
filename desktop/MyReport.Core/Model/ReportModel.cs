@@ -254,7 +254,53 @@ public sealed class PageSettings : JsonObject
     public double MarginLeft { get; set; } = 38;
     public double MarginRight { get; set; } = 38;
     [Description("Receipt roll: one page as long as its content, no page breaks.")] public bool? Continuous { get; set; }
-    public override string ToString() => $"{Width} × {Height}";
+
+    /// <summary>Named paper sizes, portrait, in px at 96 DPI (same list as the web designer).</summary>
+    public static readonly (string Name, double W, double H)[] Sizes =
+    [
+        ("A4", 794, 1123), ("A3", 1123, 1587), ("A5", 559, 794), ("Letter", 816, 1056), ("Legal", 816, 1344),
+        ("Receipt 80mm", 302, 1123), ("Receipt 58mm", 219, 1123),
+    ];
+
+    [JsonIgnore, TypeConverter(typeof(OrientationConverter)), Description("Portrait or landscape: swaps width and height.")]
+    public string Orientation
+    {
+        get => Width > Height ? "landscape" : "portrait";
+        set
+        {
+            if ((value == "landscape") != (Width > Height)) (Width, Height) = (Height, Width);
+        }
+    }
+
+    [JsonIgnore, TypeConverter(typeof(PaperSizeConverter)), Description("A named paper size; keeps the orientation.")]
+    public string PaperSize
+    {
+        get
+        {
+            var (w, h) = Width > Height ? (Height, Width) : (Width, Height);
+            foreach (var s in Sizes)
+                if (Math.Abs(s.W - w) < 1 && Math.Abs(s.H - h) < 1) return s.Name;
+            return "Custom";
+        }
+        set
+        {
+            var s = Sizes.FirstOrDefault(x => x.Name == value);
+            if (s.Name == null) return;
+            var receipt = s.Name.StartsWith("Receipt");
+            var land = Width > Height && !receipt;
+            (Width, Height) = land ? (s.H, s.W) : (s.W, s.H);
+            if (receipt)
+            {
+                Continuous = true;
+                MarginLeft = MarginRight = s.Name.Contains("58") ? 6 : 10;
+                MarginTop = 10;
+                MarginBottom = 14;
+            }
+            else Continuous = null;
+        }
+    }
+
+    public override string ToString() => $"{PaperSize} {Orientation} ({Width} × {Height})";
 }
 
 /// <summary>

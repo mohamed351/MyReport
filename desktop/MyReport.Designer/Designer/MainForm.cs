@@ -173,6 +173,7 @@ public sealed class MainForm : Form
                 I("Reload data", () => _ = LoadDataAsync(), Keys.Control | Keys.R),
                 I("&Groups…", EditGroups, Keys.Control | Keys.G),
                 I("&Parameters…", EditParameters),
+                PageMenu(),
                 I("&Background / pre-printed form…", EditBackground),
                 I("Report properties (page, filter, sort, watermark)", () => { _surface.Select([]); ShowProperties(); }),
                 S(),
@@ -699,6 +700,31 @@ public sealed class MainForm : Form
         }
         Commit();
         _ = LoadDataAsync();
+    }
+
+    /// <summary>Report › Page: orientation and named paper sizes, with the current ones checked.</summary>
+    private ToolStripMenuItem PageMenu()
+    {
+        var m = new ToolStripMenuItem("Pa&ge");
+        void Set(Action<PageSettings> change)
+        {
+            change(_report.Page);
+            _surface.RefreshLayout();
+            Commit();
+        }
+        var portrait = new ToolStripMenuItem("&Portrait", null, (_, _) => Set(p => p.Orientation = "portrait"));
+        var landscape = new ToolStripMenuItem("&Landscape", null, (_, _) => Set(p => p.Orientation = "landscape"));
+        m.DropDownItems.AddRange([portrait, landscape, new ToolStripSeparator()]);
+        var sizes = PageSettings.Sizes.Select(s => new ToolStripMenuItem(s.Name, null, (_, _) => Set(p => p.PaperSize = s.Name))).ToList();
+        m.DropDownItems.AddRange([.. sizes]);
+        m.DropDownOpening += (_, _) =>
+        {
+            portrait.Checked = _report.Page.Orientation == "portrait";
+            landscape.Checked = !portrait.Checked;
+            var name = _report.Page.PaperSize;
+            foreach (var s in sizes) s.Checked = s.Text == name;
+        };
+        return m;
     }
 
     private void EditBackground()
