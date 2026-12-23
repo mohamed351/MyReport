@@ -180,15 +180,18 @@ export async function loadData(ds: DataSourceDef, signal?: AbortSignal, extraHea
     requestUrl = buildODataUrl(ds);
     rows = [];
     let next: string | undefined = requestUrl;
-    const max = ds.maxRows || 5000;
+    const max = ds.maxRows || 100_000;
     while (next && rows.length < max) {
       const json: any = await fetchJson(next, headers, signal);
       root ??= json;
       const page: Row[] = json.value ?? json.d?.results ?? (Array.isArray(json.d) ? json.d : json.d ? [json.d] : []);
-      rows.push(...page);
+      for (const r of page) rows.push(r); // push(...page) overflows the stack on very large pages
       const link: string | undefined = json['@odata.nextLink'] ?? json['odata.nextLink'] ?? json.d?.__next;
       next = link && !ds.top ? new URL(link, next).toString() : undefined;
     }
+    // more rows than the cap (a cap of 1,000 or less is a sample: no warning)
+    if ((rows.length > max || (rows.length === max && next)) && max > 1000)
+      warning = `Only the first ${max.toLocaleString()} rows were read: the data has more. Raise Max rows in the data source to read them all.`;
     rows = rows.slice(0, max);
   }
   return { rows, fields: inferFields(rows), requestUrl, warning, root };
@@ -296,6 +299,10 @@ export interface ServerLoadResult extends LoadResult {
   parameters?: Record<string, unknown>;
   /** Values the server fixed (a token's locked parameters, server rules): shown, not editable. */
   locked?: Record<string, unknown>;
+  /** A signed link to this document's PDF on the server (when the report uses {ReportUrl}). */
+  reportUrl?: string;
+  /** "data" QR codes' render links, made (and signed) by the server, by element id. */
+  qr?: Record<string, string>;
 }
 
 /** Runs a report on a report server and returns its rows (and, the first time, its layout). */
@@ -326,5 +333,5 @@ export async function loadFromServer(
   const json: any = await res.json();
   const rows: Row[] = Array.isArray(json?.rows) ? json.rows : [];
   const fields: FieldInfo[] = Array.isArray(json?.fields) && json.fields.length ? json.fields : inferFields(rows);
-  return { rows, fields, requestUrl: url, warning: json?.warning ?? undefined, root: json?.root ?? rows, report: json?.report ?? undefined, parameters: json?.parameters, locked: json?.locked ?? {} };
+  return { rows, fields, requestUrl: url, warning: json?.warning ?? undefined, root: json?.root ?? rows, report: json?.report ?? undefined, parameters: json?.parameters, locked: json?.locked ?? {}, reportUrl: json?.reportUrl ?? undefined, qr: json?.qr ?? undefined };
 }

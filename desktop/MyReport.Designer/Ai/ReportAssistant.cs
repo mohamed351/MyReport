@@ -158,6 +158,7 @@ public sealed class ReportAssistant(IAiProvider provider)
         r.DataSource = current.DataSource;
         r.Version = current.Version;
         r.Parameters ??= new();
+        if (Localization.IsLocalized(r)) Localization.SyncParameter(r); // @Language in step with the languages
         r.Watermark ??= current.Watermark ?? new Watermark();
         r.Background ??= current.Background ?? new PageBackground();
         if (r.Page.Width < 100 || r.Page.Height < 100) r.Page = current.Page;
@@ -230,12 +231,18 @@ All sizes are pixels at 96 per inch. A4 portrait is 794 × 1123 with 38 px margi
                                          // style = colour the row ("" = unchanged), hide = not printed but still in totals, remove = left out of the data and totals
   "parameters": [ { "name": "Country", "label": "Country", "type": "string|number|date|boolean", "defaultValue": "", "options": "comma,separated,choices" } ],
   "watermark": { "enabled": false, "kind": "text|image", "text": "DRAFT", "opacity": 0.12, "angle": -40, "fontSize": 96, "color": "#c4372f", "bold": true, "layer": "front|behind", "pages": "all|first" },
+  "localization": { "languages": [ { "code": "en", "name": "English" }, { "code": "ar", "name": "العربية" } ], "texts": { "Total": { "ar": "المجموع" }, "Page {PageNumber} of {TotalPages}": { "ar": "صفحة {PageNumber} من {TotalPages}" } } },
+                                         // optional: a report in 2, 3 or more languages. The texts in the design are in the FIRST language;
+                                         // "texts" maps each design text (exactly, formulas included) to its translations; {…} parts stay as they are.
+                                         // Add a parameter { "name": "Language", "label": "Language", "type": "string", "defaultValue": "en", "options": "en,ar" }:
+                                         // it chooses the printed language; right-to-left languages mirror the layout automatically.
+                                         // To print two languages side by side (a bilingual invoice) use tr("Invoice", "ar") in a field: the Arabic translation of "Invoice".
   "bands": [ { "id": "b1", "type": "reportHeader", "height": 60, "visible": true, "elements": [ ... ] } ]
 }
 
 ## Bands
 Band types: reportHeader (once, at the start), pageHeader (top of every page), groupHeader (before each group), detail (once per data row), groupFooter (after each group), pageFooter (bottom of every page), reportFooter (once, at the end).
-- A group needs one band {"type":"groupHeader","groupId":<group id>} and one {"type":"groupFooter","groupId":<group id>}. The first group in "groups" is the outermost. To remove a group, remove it from "groups" and remove its two bands.
+- A group needs one band {"type":"groupHeader","groupId":<group id>} and one {"type":"groupFooter","groupId":<group id>}. The first group in "groups" is the outermost. A group may have "headerPosition": "inline" to print its header beside the group's first detail row instead of above (keep the header's elements left of the detail elements). To remove a group, remove it from "groups" and remove its two bands.
 - Column titles of a list belong in the pageHeader (so they repeat on every page) and the values in detail, at the same x and width, like Crystal Reports. Totals go in a groupFooter (per group) or the reportFooter (grand total).
 - Element x and y are relative to the band's top-left corner. Every element must fit inside its band: 0 ≤ x, x + w ≤ content width, 0 ≤ y, y + h ≤ band height. Make the band taller when needed. Avoid overlapping elements.
 - Band order in the array does not matter; the app lays them out in the order above.
@@ -249,10 +256,11 @@ kind is one of:
 - "image": text is a file path, URL, data: URL, or a template like "{PhotoUrl}"; "imageFit": "contain|cover|fill".
 - "barcode": text is the value, e.g. "{OrderID}"; "barcode": { "symbology": "code128|ean13", "showText": true, "color": "#000000" }.
 - "qrcode": text is the value; "qr": { "errorCorrection": "L|M|Q|H", "color": "#000000" }.
-- "chart": "chart": { "type": "bar|hbar|line|area|pie|doughnut", "title": "", "categoryField": "Country", "valueFields": ["Amount"], "aggregate": "sum|count|avg|min|max", "sort": "none|category|valueDesc|valueAsc", "maxCategories": 12, "showLegend": true, "showValues": false, "showGrid": true, "valueFormat": {format} }. It summarises the rows of its band's scope (put it in reportHeader/reportFooter for all rows, in a group band for the group).
+- "chart": "chart": { "type": "bar|hbar|line|area|pie|doughnut", "title": "", "categoryField": "Country", "valueFields": ["Amount"], "aggregate": "sum|count|avg|min|max", "sort": "none|category|valueDesc|valueAsc", "dateGroup": "month" (optional: day|month|quarter|year when the category is a date; one point per period in time order), "maxCategories": 12, "showLegend": true, "showValues": false, "showGrid": true, "valueFormat": {format} }. It summarises the rows of its band's scope (put it in reportHeader/reportFooter for all rows, in a group band for the group).
 - "crosstab": "crosstab": { "rowField", "columnField", "valueField", "aggregate", "cornerText", "showRowTotals", "showColumnTotals", "valueFormat", "headerHeight", "rowHeight", "headerBackground", "headerColor", "stripeBackground", "gridColor", "repeatHeader" }.
+- "map": a street map with one marker per row: "map": { "latField": "Lat", "lngField": "Lng", "label": "{City}" (optional), "markerColor": "#e34948", "markerSize": 12, "zoom": 0 (0 = fit all markers, else 1-19), "maxZoom": 15 }. In detail it shows the row's own location; in reportHeader/reportFooter or a group band all rows of its scope. Only use it when the data has latitude/longitude columns.
 - "table": a self-contained table of all the rows of its scope (use it in reportHeader/reportFooter/group bands, never in detail): "table": { "columns": [ { "id", "header", "text": "{Field}", "footer": "{sum(Amount)}", "width": relative number, "align": "left|center|right", "format": {format} } ], "showHeader", "repeatHeader", "showFooter", "headerHeight", "rowHeight", "headerBackground", "headerColor", "stripeBackground", "gridColor" }.
-"style": { "fontFamily": "Segoe UI, Arial, sans-serif", "fontSize": 12, "bold", "italic", "underline", "color": "#111111", "background": "transparent" or "#hex", "align": "left|center|right", "vAlign": "top|middle|bottom", "borderWidth": 0, "borderColor": "#333333", "borderSides": "all" or any of "top right bottom left" e.g. "bottom" (optional), "radius": 0 (optional), "padding": 2 }
+"style": { "fontFamily": "Segoe UI, Arial, sans-serif", "fontSize": 12, "bold", "italic", "underline", "color": "#111111", "background": "transparent" or "#hex", "align": "left|center|right", "vAlign": "top|middle|bottom", "borderWidth": 0, "borderColor": "#333333", "borderSides": "all" or any of "top right bottom left" e.g. "bottom" (optional), "radius": 0 (optional), "opacity": 1 (optional, 0-1: below 1 lets elements behind show through), "padding": 2 }  (colors may be #rrggbbaa for see-through)
 "format": { "kind": "none|number|currency|percent|date|datetime|time", "decimals": 2, "currency": "USD" } (ISO code; the value is formatted with the user's regional settings).
 "fieldOptions": { "nullText": "", "hideDuplicates": false, "rules": [ { "when": "Amount > 1000", "color": "#c4372f", "background": "", "bold": true } ] } (conditional formatting, first matching rule wins; "color" is always applied, so set it to the normal text color when only the background should change).
 Text grows downward when it does not fit unless "canGrow": false. Right-align numbers and amounts. Arabic and other right-to-left text is supported.

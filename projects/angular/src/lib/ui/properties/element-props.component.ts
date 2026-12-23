@@ -8,7 +8,8 @@ import { TablePropsComponent } from './table-props.component';
 import { ExprInputComponent } from './expr-input.component';
 import { ImagePickerComponent } from './image-picker.component';
 import { FontInputComponent } from './font-input.component';
-import { BarcodePropsComponent, ChartPropsComponent, CrosstabPropsComponent, QrPropsComponent } from './graphics-props.component';
+import { ColorInputComponent } from './color-input.component';
+import { BarcodePropsComponent, ChartPropsComponent, CrosstabPropsComponent, MapPropsComponent, QrPropsComponent } from './graphics-props.component';
 
 export const FORMAT_KINDS: FormatKind[] = ['none', 'number', 'currency', 'percent', 'date', 'datetime', 'time'];
 const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
@@ -16,7 +17,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
 @Component({
   selector: 'rpt-element-props',
   standalone: true,
-  imports: [FormsModule, ExprInputComponent, ImagePickerComponent, FontInputComponent, TablePropsComponent, ChartPropsComponent, BarcodePropsComponent, QrPropsComponent, CrosstabPropsComponent],
+  imports: [FormsModule, ExprInputComponent, ImagePickerComponent, FontInputComponent, ColorInputComponent, TablePropsComponent, ChartPropsComponent, BarcodePropsComponent, QrPropsComponent, CrosstabPropsComponent, MapPropsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let e = el();
@@ -70,6 +71,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
       </section>
     }
 
+    @if (!tile()) {
     <section>
       <h4>Layout</h4>
       <div class="grid2">
@@ -98,7 +100,22 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
           Can grow (fit long text)
         </label>
       }
+      <label class="prop-row" title="See-through: let what lies behind the element show"><span>Opacity</span>
+        <div class="prop-value">
+          <input type="range" min="5" max="100" step="5" [ngModel]="opacityPct()" (ngModelChange)="setOpacity(+$event)" />
+          <span class="muted">{{ opacityPct() }}%</span>
+        </div>
+      </label>
+      <div class="prop-row"><span>Arrange</span>
+        <div class="prop-value btn-group">
+          <button (click)="store.arrange('front')" title="Bring to front (Ctrl+Shift+])">⤒ Front</button>
+          <button (click)="store.arrange('forward')" title="Bring forward (Ctrl+])">↑</button>
+          <button (click)="store.arrange('backward')" title="Send backward (Ctrl+[)">↓</button>
+          <button (click)="store.arrange('back')" title="Send to back (Ctrl+Shift+[)">⤓ Back</button>
+        </div>
+      </div>
     </section>
+    }
 
     @if (isTable()) {
       <rpt-table-props [el]="e" />
@@ -108,6 +125,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
       @case ('barcode') { @if (e.barcode) { <rpt-barcode-props [el]="e" /> } }
       @case ('qrcode') { @if (e.qr) { <rpt-qr-props [el]="e" /> } }
       @case ('crosstab') { @if (e.crosstab) { <rpt-crosstab-props [el]="e" /> } }
+      @case ('map') { @if (e.map) { <rpt-map-props [el]="e" /> } }
     }
 
     @if (isText()) {
@@ -203,7 +221,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
           <button [class.on]="s.vAlign === 'bottom'" (click)="style('vAlign', 'bottom')" title="Vertical bottom">⤓</button>
         </div>
         <label class="prop-row"><span>Color</span>
-          <div class="prop-value"><input type="color" [ngModel]="s.color" (ngModelChange)="style('color', $event)" /></div>
+          <div class="prop-value"><rpt-color-input [value]="s.color" (valueChange)="style('color', $event)" /></div>
         </label>
         <label class="prop-row"><span>Padding</span>
           <div class="prop-value"><input type="number" min="0" [ngModel]="s.padding" (ngModelChange)="numStyle('padding', $event)" /></div>
@@ -217,8 +235,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
         @if (e.kind !== 'line' && e.kind !== 'image') {
           <div class="prop-row"><span>Background</span>
             <div class="prop-value">
-              <input type="color" [ngModel]="s.background === 'transparent' ? '#ffffff' : s.background" (ngModelChange)="style('background', $event)" />
-              <button class="small" [class.on]="s.background === 'transparent'" (click)="style('background', 'transparent')">None</button>
+              <rpt-color-input [value]="s.background" [allowNone]="true" (valueChange)="style('background', $event)" />
             </div>
           </div>
         }
@@ -237,7 +254,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
           <div class="prop-value"><input type="number" min="0" [ngModel]="s.borderWidth" (ngModelChange)="numStyle('borderWidth', $event)" /></div>
         </label>
         <label class="prop-row"><span>{{ e.kind === 'line' ? 'Color' : 'Border color' }}</span>
-          <div class="prop-value"><input type="color" [ngModel]="s.borderColor" (ngModelChange)="style('borderColor', $event)" /></div>
+          <div class="prop-value"><rpt-color-input [value]="s.borderColor" (valueChange)="style('borderColor', $event)" /></div>
         </label>
         @if (e.kind === 'rect' || isText()) {
           <label class="prop-row" title="Rounded corners, in pixels (0 = square)"><span>Rounded corners</span>
@@ -249,9 +266,11 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
   `,
 })
 export class ElementPropsComponent {
-  private readonly store = inject(DesignerStore);
+  protected readonly store = inject(DesignerStore);
   readonly el = input.required<ReportElement>();
   readonly count = input(1);
+  /** A dashboard tile's element: the grid places it, so position and size are not shown. */
+  readonly tile = input(false);
 
   protected readonly formatKinds = FORMAT_KINDS;
   protected readonly numericFormats = NUMERIC_FORMATS;
@@ -321,6 +340,7 @@ export class ElementPropsComponent {
             // Keep the element inside its band: grow the band to fit a new Y/height.
             b.height = Math.max(b.height, e.y + e.h);
           }
+      for (const t of r.dashboard?.tiles ?? []) if (ids.includes(t.el.id)) fn(t.el);
     });
   }
 
@@ -334,5 +354,12 @@ export class ElementPropsComponent {
 
   protected numStyle(k: 'fontSize' | 'padding' | 'borderWidth' | 'radius', v: number | null): void {
     if (v != null && Number.isFinite(v)) this.style(k, Math.max(0, v));
+  }
+
+  protected readonly opacityPct = computed(() => Math.round((this.el().style.opacity ?? 1) * 100));
+
+  protected setOpacity(pct: number): void {
+    if (!Number.isFinite(pct)) return;
+    this.style('opacity', pct >= 100 ? undefined : Math.max(0.05, pct / 100));
   }
 }

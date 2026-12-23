@@ -54,7 +54,7 @@ public interface IReportEngine
     Task<ReportRunResult> RunAsync(ReportRequest request, CancellationToken ct = default);
     /// <summary>The report rendered as a complete HTML document (print-ready: the browser's Save as PDF keeps the page size).</summary>
     Task<string> RenderHtmlAsync(ReportRequest request, HtmlRenderOptions? options = null, CancellationToken ct = default);
-    /// <summary>The report as a file: "html", "csv" or "json" (layout + data, for the viewer).</summary>
+    /// <summary>The report as a file: "pdf", "html", "csv" or "json" (layout + data, for the viewer).</summary>
     Task<ReportFile> ExportAsync(ReportRequest request, string format, CancellationToken ct = default);
     /// <summary>The report as the browser may see it: layout only, without SQL, connection, URLs or headers (see options.ExposeDataSource).</summary>
     ReportDefinition ForClient(ReportDefinition definition);
@@ -62,9 +62,20 @@ public interface IReportEngine
 
 public sealed record ReportFile(byte[] Content, string ContentType, string FileName);
 
-internal sealed class ReportEngine(IReportStore store, IOptions<MyReportOptions> options, IConfiguration configuration) : IReportEngine
+internal sealed class ReportEngine(IReportStore store, IOptions<MyReportOptions> options, IConfiguration configuration,
+    IReportTokenService tokens, MyReportServerInfo info, IReportPdfRenderer pdf) : IReportEngine
 {
     private MyReportOptions O => options.Value;
+
+    // the render server and signing key of "data" QR codes (render links), from the options
+    private readonly bool _renderLinks = ConfigureRenderLinks(options.Value);
+
+    private static bool ConfigureRenderLinks(MyReportOptions o)
+    {
+        if (o.RenderServerUrl == null && o.RenderServerKey == null) return false;
+        RenderLinks.Configure(o.RenderServerUrl, o.RenderServerKeyId, o.RenderServerKey);
+        return true;
+    }
 
     public async Task<ReportRunResult> RunAsync(ReportRequest request, CancellationToken ct = default)
     {
@@ -76,7 +87,8 @@ internal sealed class ReportEngine(IReportStore store, IOptions<MyReportOptions>
 
         // Parameters: the report's defaults, then the values sent, then locked values (tokens) on top.
         var input = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (k, v) in request.Parameters) input[k] = Plain(v);
+        // "$…" names are the server's own values (the document link): never taken from a request
+        foreach (var (k, v) in request.Parameters) if (!k.StartsWith('$')) input[k] = Plain(v);
         if (request.LockedParameters != null) foreach (var (k, v) in request.LockedParameters) input[k] = Plain(v);
         var ps = Engine.Parameters.Resolve(definition, input);
         foreach (var (k, v) in input) if (!ps.ContainsKey(k)) ps[k] = v; // extra values (stored procedure parameters the report doesn't declare)
@@ -120,12 +132,54 @@ internal sealed class ReportEngine(IReportStore store, IOptions<MyReportOptions>
         {
             throw new ReportException(502, "Could not load the report's data: " + e.Message, e);
         }
+        // Locked: set by the token, or changed / added by OnRunning (server-side values the user didn't choose).
+        var locked = ps.Keys.Where(k => !k.StartsWith('$') && (request.LockedParameters?.ContainsKey(k) == true || !before.TryGetValue(k, out var old) || !Equals(old, ps[k]))).ToList();
+
+        // ReportUrl: this document's PDF link, for a QR code (after the data: it is no SQL parameter)
+        if (O.EnableReportUrl && (Mentions(definition, "ReportUrl") || QrContents.Uses(definition, "link")) && DocumentLink(request, definition, path, ps) is { } url) ps[Expressions.ReportUrlKey] = url;
+
         return new ReportRunResult
         {
             Definition = definition, ReportPath = path, Rows = data.Rows, Fields = data.Fields, Root = data.Root, Parameters = ps, Warning = data.Warning,
-            // Locked: set by the token, or changed / added by OnRunning (server-side values the user didn't choose).
-            LockedParameters = ps.Keys.Where(k => request.LockedParameters?.ContainsKey(k) == true || !before.TryGetValue(k, out var old) || !Equals(old, ps[k])).ToList(),
+            LockedParameters = locked,
         };
+    }
+
+    private static bool Mentions(ReportDefinition definition, string word) =>
+        ReportJson.Serialize(definition).Contains(word, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A signed link to the PDF of this very document: the report, its connection and the parameter values that differ
+    /// from the report's defaults, in a Data Protection token nobody can read or change. Short enough for a QR code.
+    /// Null for reports given as a definition (they have no path the link could name) or with no address to link to.
+    /// </summary>
+    private string? DocumentLink(ReportRequest request, ReportDefinition definition, string? path, Dictionary<string, object?> ps)
+    {
+        if (string.IsNullOrEmpty(path) || request.Definition != null) return null;
+        var http = request.HttpContext;
+        var baseUrl = !string.IsNullOrWhiteSpace(O.PublicUrl) ? O.PublicUrl.TrimEnd('/')
+            : http != null ? $"{http.Request.Scheme}://{http.Request.Host}{http.Request.PathBase}" : null;
+        if (baseUrl == null) return null;
+
+        var defaults = Engine.Parameters.Resolve(definition, new Dictionary<string, object?>());
+        var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in ps)
+        {
+            if (k.StartsWith('$') || defaults.TryGetValue(k, out var d) && Equals(Plain(d), Plain(v))) continue;
+            values[k] = Plain(v) switch
+            {
+                null => null,
+                bool b => b ? "true" : "false",
+                double n => n.ToString("R", CultureInfo.InvariantCulture),
+                var x => Convert.ToString(x, CultureInfo.InvariantCulture),
+            };
+        }
+        var token = tokens.Create(new ReportTicket
+        {
+            Report = path, ConnectionName = request.ConnectionName, ConnectionString = request.ConnectionString, Provider = request.Provider,
+            LockedParameters = values.Count > 0 ? values : null, Fixed = true,
+        }, O.ReportUrlLifetime);
+        return $"{baseUrl}{info.BasePath.TrimEnd('/')}/pdf?token={token}";
     }
 
     /// <summary>The connection string and provider for a database report (null = the report's own connection).</summary>
@@ -195,13 +249,16 @@ internal sealed class ReportEngine(IReportStore store, IOptions<MyReportOptions>
             case "html":
                 var html = HtmlReportRenderer.Render(run, new HtmlRenderOptions(), request.ReportPath != null ? store.BaseDirectory(request.ReportPath) : null);
                 return new ReportFile(Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8", name + ".html");
+            case "pdf":
+                var page = HtmlReportRenderer.Render(run, new HtmlRenderOptions(), request.ReportPath != null ? store.BaseDirectory(request.ReportPath) : null);
+                return new ReportFile(await pdf.RenderAsync(page, ct), "application/pdf", name + ".pdf");
             case "csv":
                 return new ReportFile(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(Csv(run))).ToArray(), "text/csv; charset=utf-8", name + ".csv");
             case "json":
-                var json = JsonSerializer.SerializeToUtf8Bytes(ToClientPayload(this, run, includeDefinition: true), ReportServerJson.Options);
+                var json = JsonSerializer.SerializeToUtf8Bytes(ToClientPayload(this, run, includeDefinition: true, request.ReportPath != null ? store.BaseDirectory(request.ReportPath) : null), ReportServerJson.Options);
                 return new ReportFile(json, "application/json", name + ".json");
             default:
-                throw new ReportException(400, $"Unknown export format \"{format}\". Use html, csv or json (PDF: open the html export and print it, or use the viewer).");
+                throw new ReportException(400, $"Unknown export format \"{format}\". Use pdf, html, csv or json.");
         }
     }
 
@@ -228,6 +285,19 @@ internal sealed class ReportEngine(IReportStore store, IOptions<MyReportOptions>
         return sb.ToString();
     }
 
+    /// <summary>
+    /// The "data" QR codes' render links, made here: they are signed with the server's key, which the browser must not
+    /// have. Keyed by element id.
+    /// </summary>
+    private static Dictionary<string, string>? QrForViewer(ReportRunResult run)
+    {
+        if (!QrContents.Uses(run.Definition, "data")) return null;
+        var o = new Dictionary<string, string>();
+        foreach (var el in run.Definition.Bands.SelectMany(b => b.Elements).Where(e => e.Kind == "qrcode" && QrContents.Mode(e) == "data"))
+            o.TryAdd(el.Id, QrContents.DataLink(run.Definition, el.Qr!, run.Rows, run.Parameters, run.Root, el.Qr!.ErrorCorrection ?? "M"));
+        return o;
+    }
+
     internal static string FileName(string name)
     {
         var clean = new string(name.Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_').ToArray()).Trim();
@@ -235,14 +305,16 @@ internal sealed class ReportEngine(IReportStore store, IOptions<MyReportOptions>
     }
 
     /// <summary>What the viewer receives from POST {base}/data.</summary>
-    internal static object ToClientPayload(IReportEngine engine, ReportRunResult run, bool includeDefinition) => new
+    internal static object ToClientPayload(IReportEngine engine, ReportRunResult run, bool includeDefinition, string? baseDirectory = null) => new
     {
+        qr = QrForViewer(run),
         report = includeDefinition ? engine.ForClient(run.Definition) : null,
         rows = run.Rows,
         fields = run.Fields.Select(f => new { name = f.Name, type = f.Type }),
         root = run.Root is List<Row> ? null : run.Root, // the rows again for database sources: not sent twice
-        parameters = run.Parameters,
+        parameters = run.Parameters.Where(kv => !kv.Key.StartsWith('$')).ToDictionary(kv => kv.Key, kv => kv.Value),
         locked = run.LockedParameters.ToDictionary(k => k, k => run.Parameters.GetValueOrDefault(k)),
+        reportUrl = run.Parameters.GetValueOrDefault(Expressions.ReportUrlKey) as string,
         warning = run.Warning,
     };
 }

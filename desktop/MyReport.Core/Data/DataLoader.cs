@@ -224,7 +224,7 @@ public static class DataLoader
         var rows = new List<Row>();
         object? root = null;
         var next = requestUrl;
-        var max = ds.MaxRows > 0 ? ds.MaxRows : 5000;
+        var max = ds.MaxRows > 0 ? ds.MaxRows : 100_000;
         while (next != null && rows.Count < max)
         {
             var json = await FetchJsonAsync(next, ds.Headers, ct) as Row ?? throw new InvalidDataException("Not an OData response — " + next);
@@ -238,8 +238,9 @@ public static class DataLoader
             var link = json.GetValueOrDefault("@odata.nextLink") as string ?? json.GetValueOrDefault("odata.nextLink") as string ?? (d as Row)?.GetValueOrDefault("__next") as string;
             next = link != null && ds.Top is not > 0 ? new Uri(new Uri(next), link).ToString() : null;
         }
+        var cut = rows.Count > max || (rows.Count == max && next != null);
         if (rows.Count > max) rows = rows.GetRange(0, max);
-        return new LoadResult { Rows = rows, Fields = InferFields(rows), RequestUrl = requestUrl, Root = root };
+        return new LoadResult { Rows = rows, Fields = InferFields(rows), RequestUrl = requestUrl, Root = root, Warning = cut ? CapWarning(max) : null };
     }
 
     /// <summary>Entity sets of an OData service (service document), for the data source dialog.</summary>
@@ -494,9 +495,18 @@ public static class DataLoader
                 var schema = names.Select((n, i) => new FieldInfo(n, TypeOf(reader.GetFieldType(i)))).ToList();
                 return new LoadResult { Rows = rows, Fields = schema, RequestUrl = Describe(ds), Root = rows };
             }
+            var cut = rows.Count >= max && await reader.ReadAsync(ct); // one more row exists: the cap cut the data
+            if (cut) return new LoadResult { Rows = rows, Fields = InferFields(rows), RequestUrl = Describe(ds), Root = rows, Warning = CapWarning(max) };
         }
         return new LoadResult { Rows = rows, Fields = InferFields(rows), RequestUrl = Describe(ds), Root = rows };
     }
+
+    /// <summary>
+    /// The data had more rows than the data source's Max rows. A cap of 1,000 or less is a sample (the designer reads one
+    /// to design with), so it gets no warning.
+    /// </summary>
+    public static string? CapWarning(int max) => max <= 1000 ? null
+        : $"Only the first {max:N0} rows were read: the data has more. Raise Max rows in the data source to read them all.";
 
     private static string Describe(DataSourceDef ds) => $"{(ds.Type == "postgres" ? "PostgreSQL" : "SQL Server")} {ds.Connection?.Server}/{ds.Connection?.Database}";
 

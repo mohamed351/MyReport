@@ -140,6 +140,8 @@ public sealed class DesignSurface : Control
     {
         switch (el.Kind)
         {
+            case "qrcode" when QrContents.Mode(el) != "text":
+                return "https://example.com"; // the link, the PDF or the data exist once the report runs: a sample code meanwhile
             case "barcode" or "qrcode":
             {
                 var v = Expressions.Render(el.Text, ctx, el.Format);
@@ -619,6 +621,9 @@ public sealed class DesignSurface : Control
                 Select([]);
                 return;
             case Keys.F2 when Selected.Count == 1: EditTextRequested?.Invoke(this, Selected[0]); return;
+            // drawing order, as in Office and design tools: Ctrl+] forward, Ctrl+Shift+] to front, Ctrl+[ backward, Ctrl+Shift+[ to back
+            case Keys.OemCloseBrackets when e.Control: Arrange(e.Shift ? "front" : "forward"); e.Handled = e.SuppressKeyPress = true; return;
+            case Keys.OemOpenBrackets when e.Control: Arrange(e.Shift ? "back" : "backward"); e.Handled = e.SuppressKeyPress = true; return;
             default: return;
         }
         if (Selected.Count == 0) return;
@@ -732,17 +737,61 @@ public sealed class DesignSurface : Control
         Paste();
     }
 
-    public void BringToFront(bool front)
+    public void BringToFront(bool front) => Arrange(front ? "front" : "back");
+
+    /// <summary>
+    /// Drawing order inside a band (later = on top): "front", "back", "forward" (one step up) or "backward" (one step down).
+    /// One step moves past the next element that overlaps the selection, so the change is visible. Selected elements keep
+    /// their order among themselves.
+    /// </summary>
+    public void Arrange(string how)
     {
-        foreach (var el in Selected.ToList())
+        var changed = false;
+        foreach (var band in Selected.Select(BandOf).OfType<Band>().Distinct().ToList())
         {
-            var b = BandOf(el);
-            if (b == null) continue;
-            b.Elements.Remove(el);
-            if (front) b.Elements.Add(el); else b.Elements.Insert(0, el);
+            var list = band.Elements;
+            var picked = list.Where(Selected.Contains).ToList();
+            var before = list.ToList();
+            switch (how)
+            {
+                case "front":
+                    list.RemoveAll(picked.Contains);
+                    list.AddRange(picked);
+                    break;
+                case "back":
+                    list.RemoveAll(picked.Contains);
+                    list.InsertRange(0, picked);
+                    break;
+                case "forward":
+                    // topmost first, so a block of selected elements moves together
+                    foreach (var el in Enumerable.Reverse(picked)) StepZ(list, el, +1, picked);
+                    break;
+                case "backward":
+                    foreach (var el in picked) StepZ(list, el, -1, picked);
+                    break;
+            }
+            changed |= !before.SequenceEqual(list);
         }
+        if (!changed) return;
         Invalidate();
         RaiseChanged();
+    }
+
+    /// <summary>Moves <paramref name="el"/> just past the next unselected element in <paramref name="dir"/> that overlaps it (or the next one, if none overlaps).</summary>
+    private static void StepZ(List<ReportElement> list, ReportElement el, int dir, List<ReportElement> picked)
+    {
+        var i = list.IndexOf(el);
+        static bool Overlaps(ReportElement a, ReportElement b) => a.X < b.X + b.W && b.X < a.X + a.W && a.Y < b.Y + b.H && b.Y < a.Y + a.H;
+        var target = -1;
+        for (var j = i + dir; j >= 0 && j < list.Count; j += dir)
+        {
+            if (picked.Contains(list[j])) break; // don't jump over another selected element
+            if (target < 0) target = j;          // the next one, in case nothing overlaps
+            if (Overlaps(el, list[j])) { target = j; break; }
+        }
+        if (target < 0) return;
+        list.RemoveAt(i);
+        list.Insert(target, el); // after removal, index target lands just past the element (both directions)
     }
 
     /// <summary>Aligns the selection to the first selected element: left, right, top, bottom, hcenter, vcenter, width, height.</summary>
@@ -805,8 +854,10 @@ public sealed class DesignSurface : Control
             I("Duplicate", null, Duplicate, "Ctrl+D");
             I("Delete", Theme.G.Delete, DeleteSelection, "Del");
             m.Items.Add(new ToolStripSeparator());
-            I("Bring to front", null, () => BringToFront(true));
-            I("Send to back", null, () => BringToFront(false));
+            I("Bring to front", null, () => Arrange("front"), "Ctrl+Shift+]");
+            I("Bring forward", null, () => Arrange("forward"), "Ctrl+]");
+            I("Send backward", null, () => Arrange("backward"), "Ctrl+[");
+            I("Send to back", null, () => Arrange("back"), "Ctrl+Shift+[");
             var align = new ToolStripMenuItem("Align to first selected");
             foreach (var (text, how) in new[] { ("Lefts", "left"), ("Rights", "right"), ("Tops", "top"), ("Bottoms", "bottom"), ("Centers", "hcenter"), ("Middles", "vcenter"), ("Same width", "width"), ("Same height", "height") })
                 align.DropDownItems.Add(text, null, (_, _) => Align(how));

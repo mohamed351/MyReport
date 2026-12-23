@@ -1,4 +1,5 @@
 import type { FormatSpec } from '../model/types';
+import { compareNatural, formatDate, formatDateTime, formatNumber, formatTime } from './intl';
 
 export type Row = Record<string, unknown>;
 
@@ -36,7 +37,7 @@ export function getPath(obj: unknown, path: string): unknown {
 //   operators    + - * / %   == = != <>  < <= > >=   && and  || or  ! not   cond ? a : b
 //   functions    sum(Quantity * UnitPrice)  count()  iif(Amount > 100, "High", "Low")  upper(Customer) …
 //   aggregates take an optional scope as last argument: sum(Amount, report) | page | group
-//   specials     PageNumber TotalPages Now Today RowNumber ReportName
+//   specials     PageNumber TotalPages Now Today RowNumber ReportName ReportUrl
 
 type Node =
   | { k: 'lit'; v: unknown }
@@ -268,7 +269,7 @@ function compare(a: unknown, b: unknown): number {
   const na = numLike(a);
   const nb = numLike(b);
   if (na !== null && nb !== null) return na - nb;
-  return String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true });
+  return compareNatural(String(a ?? ''), String(b ?? ''));
 }
 
 function equals(a: unknown, b: unknown): boolean {
@@ -308,6 +309,9 @@ function resolveId(name: string, ctx: EvalContext): unknown {
       return ctx.rowNumber;
     case 'reportname':
       return ctx.reportName;
+    case 'reporturl':
+      // this document's PDF link, from the report server (or the host's params['$ReportUrl']): put it in a QR code
+      return String(ctx.params?.[REPORT_URL_KEY] ?? '');
   }
   if (low.startsWith('parameters.')) return param(ctx, name.slice('parameters.'.length));
   if (low === 'root') return ctx.root;
@@ -400,6 +404,13 @@ function callFunction(name: string, args: Node[], ctx: EvalContext): unknown {
   const d = (i: number) => toDate(v[i]);
   switch (name) {
     // logic
+    case 'lang': // rewritten to langat(i, …) before layout; the design shows the first language
+    case 'tr': // translated before layout (localization.ts); the design shows the text itself
+      return v[0];
+    case 'langat': {
+      const picked = v[n(0) + 1];
+      return picked == null || picked === '' ? v[1] : picked; // no value in that language: the design language's
+    }
     case 'iif':
     case 'if':
       return truthy(v[0]) ? v[1] : v[2];
@@ -517,10 +528,11 @@ function reduceAggregate(fn: string, values: unknown[]): unknown {
       return nums.reduce((a, b) => a + b, 0);
     case 'avg':
       return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+    // reduce, not Math.min(...nums): spreading 100,000 values overflows the stack
     case 'min':
-      return nums.length ? Math.min(...nums) : null;
+      return nums.length ? nums.reduce((a, b) => (b < a ? b : a)) : null;
     case 'max':
-      return nums.length ? Math.max(...nums) : null;
+      return nums.length ? nums.reduce((a, b) => (b > a ? b : a)) : null;
   }
   throw new Error(`Unknown aggregate ${fn}`);
 }
@@ -622,7 +634,7 @@ export function formatValue(v: unknown, f: FormatSpec): string {
       case 'percent': {
         const n = toNumber(v);
         if (Number.isNaN(n)) return String(v);
-        return n.toLocaleString(undefined, {
+        return formatNumber(n, {
           style: f.kind === 'number' ? 'decimal' : f.kind,
           currency: f.kind === 'currency' ? f.currency || 'USD' : undefined,
           minimumFractionDigits: d,
@@ -634,15 +646,15 @@ export function formatValue(v: unknown, f: FormatSpec): string {
       case 'time': {
         const dt = toDate(v);
         if (!dt) return String(v);
-        if (f.kind === 'date') return dt.toLocaleDateString();
-        if (f.kind === 'time') return dt.toLocaleTimeString();
-        return dt.toLocaleString();
+        if (f.kind === 'date') return formatDate(dt);
+        if (f.kind === 'time') return formatTime(dt);
+        return formatDateTime(dt);
       }
     }
   } catch {
     return String(v);
   }
-  if (v instanceof Date) return v.toLocaleString();
+  if (v instanceof Date) return formatDateTime(v);
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if (typeof v === 'number' && !Number.isInteger(v)) return String(Math.round(v * 1e6) / 1e6);
   if (typeof v === 'object') return JSON.stringify(v);
@@ -679,6 +691,8 @@ export const FUNCTIONS: FunctionInfo[] = [
   { name: 'distinctcount', signature: 'distinctcount(expr)', description: 'Number of different values', group: 'Aggregate' },
   { name: 'first', signature: 'first(expr)', description: 'Value in the first row of the scope', group: 'Aggregate' },
   { name: 'last', signature: 'last(expr)', description: 'Value in the last row of the scope', group: 'Aggregate' },
+  { name: 'tr', signature: 'tr("text" [, "ar"])', description: 'The text in the printed language (or the given one)', group: 'Text' },
+  { name: 'lang', signature: 'lang(value, value_ar, value_fr…)', description: 'The value in the printed language, one per report language in order', group: 'Text' },
   { name: 'iif', signature: 'iif(condition, then, else)', description: 'Pick a value by condition', group: 'Logic' },
   { name: 'isnull', signature: 'isnull(value, fallback)', description: 'Fallback when empty', group: 'Logic' },
   { name: 'coalesce', signature: 'coalesce(a, b, …)', description: 'First non-empty value', group: 'Logic' },
@@ -714,9 +728,12 @@ export const FUNCTIONS: FunctionInfo[] = [
   { name: 'formatdate', signature: 'formatdate(date, "dd/MM/yyyy")', description: 'Date as text: yyyy MM MMM dd HH mm ss', group: 'Date' },
   { name: 'format', signature: 'format(value, "currency"|"number"|"percent"|"date", [decimals], [currency])', description: 'Format a value', group: 'Format' },
 ];
-const FUNCTIONS_BY_NAME = new Set([...FUNCTIONS.map((f) => f.name), 'if', 'length']);
+const FUNCTIONS_BY_NAME = new Set([...FUNCTIONS.map((f) => f.name), 'if', 'length', 'langat' /* lang() as rewritten by localization.ts */]);
 
-export const SPECIAL_FIELDS = ['PageNumber', 'TotalPages', 'Now', 'Today', 'RowNumber', 'ReportName'];
+export const SPECIAL_FIELDS = ['PageNumber', 'TotalPages', 'Now', 'Today', 'RowNumber', 'ReportName', 'ReportUrl'];
+
+/** Where the document link (ReportUrl) is kept among the parameter values: no report parameter can be named so. */
+export const REPORT_URL_KEY = '$ReportUrl';
 
 /** Scalar values of a document as root.x paths (arrays skipped) — for the field list and autocomplete. */
 export function documentFields(root: unknown): { name: string; type: string }[] {

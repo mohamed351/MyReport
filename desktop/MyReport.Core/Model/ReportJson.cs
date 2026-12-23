@@ -45,6 +45,8 @@ public static class ReportJson
         if (c != null)
             c.Password = c.SavePassword && c.Password != "" && !c.IntegratedSecurity ? Dpapi + Protect(c.Password) : "";
         if (copy.RowRules is { Count: 0 }) copy.RowRules = null; // the designer's empty list: not written
+        foreach (var g in copy.Groups) if (g.HeaderPosition is "above" or "") g.HeaderPosition = null; // the default
+        foreach (var e in copy.Bands.SelectMany(b => b.Elements)) if (e.Chart is { DateGroup: "none" or "" } ch) ch.DateGroup = null;
         return JsonSerializer.Serialize(copy, Options);
     }
 
@@ -78,6 +80,7 @@ public static class ReportJson
                 if (e.Kind == "barcode") e.Barcode ??= new BarcodeSpec();
                 if (e.Kind == "qrcode") e.Qr ??= new QrSpec();
                 if (e.Kind == "crosstab") e.Crosstab ??= new CrossTabSpec();
+                if (e.Kind == "map") e.Map ??= new MapSpec();
                 if (e.Table != null) foreach (var col in e.Table.Columns) col.Format ??= new FormatSpec();
             }
         }

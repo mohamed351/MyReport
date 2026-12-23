@@ -19,8 +19,10 @@ public sealed class FormatKindConverter : ChoiceConverter { protected override s
 public sealed class ChartTypeConverter : ChoiceConverter { protected override string[] Choices => ["bar", "hbar", "line", "area", "pie", "doughnut"]; }
 public sealed class AggregateConverter : ChoiceConverter { protected override string[] Choices => ["sum", "count", "avg", "min", "max"]; }
 public sealed class ChartSortConverter : ChoiceConverter { protected override string[] Choices => ["none", "category", "valueDesc", "valueAsc"]; }
+public sealed class DateGroupConverter : ChoiceConverter { protected override string[] Choices => ["none", "day", "month", "quarter", "year"]; }
 public sealed class SymbologyConverter : ChoiceConverter { protected override string[] Choices => ["code128", "ean13"]; }
 public sealed class EccConverter : ChoiceConverter { protected override string[] Choices => ["L", "M", "Q", "H"]; }
+public sealed class QrContentConverter : ChoiceConverter { protected override string[] Choices => ["text", "link", "data"]; }
 public sealed class DirectionConverter : ChoiceConverter { protected override string[] Choices => ["asc", "desc"]; }
 public sealed class RowActionConverter : ChoiceConverter { protected override string[] Choices => ["style", "hide", "remove"]; }
 public sealed class ParameterTypeConverter : ChoiceConverter { protected override string[] Choices => ["string", "number", "date", "boolean"]; }
@@ -39,6 +41,9 @@ public sealed class RotationConverter : NullableConverter
     public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext? context) => new(new double?[] { 0, 45, 90, 180, 270 });
 }
 
+public sealed class HeaderPositionConverter : ChoiceConverter { protected override string[] Choices => ["above", "inline"]; }
+public sealed class OrientationConverter : ChoiceConverter { protected override string[] Choices => ["portrait", "landscape"]; }
+public sealed class PaperSizeConverter : ChoiceConverter { protected override string[] Choices => [.. PageSettings.Sizes.Select(s => s.Name)]; }
 public sealed class BgFitConverter : ChoiceConverter { protected override string[] Choices => ["cover", "contain", "stretch", "center"]; }
 
 /// <summary>The fields of the loaded data; the designer keeps <see cref="Fields"/> up to date.</summary>

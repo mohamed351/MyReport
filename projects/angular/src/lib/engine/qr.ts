@@ -11,8 +11,10 @@ export interface QrResult {
   error?: string;
 }
 
+/** Encodes a value; "!message" shows the message instead of a code (a content that could not be made). */
 export function encodeQr(value: string, level: QrSpec['errorCorrection']): QrResult {
   if (!value) return { modules: [], size: 0, error: 'Empty value' };
+  if (value.startsWith('!')) return { modules: [], size: 0, error: value.slice(1) };
   try {
     const qr = qrcode(0, level);
     qr.addData(value, 'Byte');

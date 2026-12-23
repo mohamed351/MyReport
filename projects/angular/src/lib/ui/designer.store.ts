@@ -2,7 +2,7 @@ import { Injectable, computed, effect, signal, untracked } from '@angular/core';
 import type { Band, DataSourceDef, DataSourceType, ReportDefinition, ReportElement } from '../model/types';
 import { newReport } from '../model/defaults';
 import { hasSource, loadData, loadFromServer, type FieldInfo, type ServerSource } from '../engine/dataSources';
-import { documentFields, type Row } from '../engine/expressions';
+import { documentFields, REPORT_URL_KEY, type Row } from '../engine/expressions';
 import { applyParamsToDataSource, resolveParams } from '../engine/parameters';
 
 export interface Selection {
@@ -18,6 +18,37 @@ export interface DataState {
   fields: FieldInfo[];
   status: 'idle' | 'loading' | 'ready' | 'error';
   error?: string;
+}
+
+export type ArrangeHow = 'front' | 'back' | 'forward' | 'backward';
+
+const overlaps = (a: ReportElement, b: ReportElement) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Returns the band's elements reordered; elements whose id is in `ids` are moved. */
+export function arrangeList(list: ReportElement[], ids: Set<string>, how: ArrangeHow): ReportElement[] {
+  const picked = list.filter((e) => ids.has(e.id));
+  if (!picked.length) return list;
+  if (how === 'front') return [...list.filter((e) => !ids.has(e.id)), ...picked];
+  if (how === 'back') return [...picked, ...list.filter((e) => !ids.has(e.id))];
+  const out = [...list];
+  const dir = how === 'forward' ? 1 : -1;
+  for (const el of dir > 0 ? [...picked].reverse() : picked) {
+    const i = out.indexOf(el);
+    let target = -1;
+    for (let j = i + dir; j >= 0 && j < out.length; j += dir) {
+      if (ids.has(out[j].id)) break; // never jump over another selected element
+      if (target < 0) target = j; // fallback: the neighbour
+      if (overlaps(el, out[j])) {
+        target = j;
+        break;
+      }
+    }
+    if (target < 0) continue;
+    out.splice(i, 1);
+    out.splice(target, 0, el);
+  }
+  return out;
 }
 
 export const GRID = 8;
@@ -53,6 +84,7 @@ export function overrideDataSource(ds: DataSourceDef, o: DataOverride | null): D
 
 function prune(r: ReportDefinition, s: Selection): Selection {
   const ids = new Set(r.bands.flatMap((b) => b.elements.map((e) => e.id)));
+  r.dashboard?.tiles.forEach((t) => ids.add(t.el.id)); // dashboard tiles are selected by their element
   return {
     elementIds: s.elementIds.filter((id) => ids.has(id)),
     bandId: r.bands.some((b) => b.id === s.bandId) ? s.bandId : null,
@@ -64,8 +96,14 @@ export function findElement(r: ReportDefinition, id: string): { band: Band; el: 
     const el = band.elements.find((e) => e.id === id);
     if (el) return { band, el };
   }
+  // A dashboard tile's element: a stand-in band that holds the tiles' elements (nothing grows it).
+  const tile = r.dashboard?.tiles.find((t) => t.el.id === id);
+  if (tile) return { band: { id: DASHBOARD_BAND, type: 'detail', height: 1e6, visible: true, elements: r.dashboard!.tiles.map((t) => t.el) }, el: tile.el };
   return null;
 }
+
+/** The band id findElement reports for a dashboard tile's element. */
+export const DASHBOARD_BAND = '$dashboard';
 
 /**
  * All designer/viewer state: the report (with undo/redo), selection, view options and loaded data.
@@ -77,6 +115,8 @@ export class DesignerStore {
   readonly selection = signal<Selection>({ elementIds: [], bandId: null });
   readonly zoom = signal(1);
   readonly snap = signal(true);
+  /** Designer: editing the report's dashboard instead of its bands. */
+  readonly dashboardMode = signal(false);
   readonly data = signal<DataState>({ rows: [], fields: [], status: 'idle' });
   /** localStorage key the report is autosaved to; null = no autosave. */
   readonly persistKey = signal<string | null>(null);
@@ -111,13 +151,27 @@ export class DesignerStore {
   /** Values typed in the preview's parameter bar (raw text), on top of host values and defaults. */
   readonly paramInput = signal<Record<string, unknown>>({});
   /** Effective, typed parameter values. */
-  readonly params = computed(() => resolveParams(this.report(), { ...this.externalParams(), ...this.paramInput(), ...this.lockedParams() }));
+  readonly params = computed(() => {
+    const p = resolveParams(this.report(), { ...this.externalParams(), ...this.paramInput(), ...this.lockedParams() });
+    // the document link for {ReportUrl}: the server's, or one the host passes as params['$ReportUrl']
+    const url = this.reportUrl() ?? this.externalParams()[REPORT_URL_KEY];
+    if (url) p[REPORT_URL_KEY] = url;
+    return p;
+  });
+  /** This document's PDF link from the report server (ReportUrl). A new one comes with every run: not a reload reason. */
+  readonly reportUrl = signal<string | undefined>(undefined);
+  /** QR contents the report server made (a PDF inside the code, the data as JSON), by "mode:level". */
+  readonly serverQr = signal<Record<string, string> | undefined>(undefined);
   /** The data source actually used: the report's own, or the host's override. */
   readonly effectiveDataSource = computed(() => overrideDataSource(this.report().dataSource, this.dataOverride()));
   /** Data source with {@Param} placeholders filled in; reloads when they change. */
   private readonly dsKey = computed(() => JSON.stringify(applyParamsToDataSource(this.effectiveDataSource(), this.params())));
   /** Parameter values sent to a report server: what the host and the user gave, typed where the report declares them. */
-  private readonly serverParams = computed(() => ({ ...this.externalParams(), ...this.paramInput(), ...this.params() }));
+  private readonly serverParams = computed(() => {
+    const all: Record<string, unknown> = { ...this.externalParams(), ...this.paramInput(), ...this.params() };
+    for (const k of Object.keys(all)) if (k.startsWith('$')) delete all[k]; // the server's own values (ReportUrl)
+    return all;
+  });
   /** What the data depends on: the data source (browser) or the server request (server mode). */
   private readonly loadKey = computed(() => {
     const s = this.server();
@@ -196,6 +250,8 @@ export class DesignerStore {
             const next = this.loadKey();
             this.skipKey = next !== key ? next : null;
           }
+          this.reportUrl.set(res.reportUrl);
+          this.serverQr.set(res.qr);
           this.data.set({ rows: res.rows, fields: res.fields, status: 'ready', root: res.root, docFields: documentFields(res.root) });
         })
         .catch((e) => {
@@ -271,6 +327,22 @@ export class DesignerStore {
 
   select(s: Selection): void {
     this.selection.set(s);
+  }
+
+  /**
+   * Changes the drawing order of the selected elements inside their band (later = on top).
+   * forward/backward step past the next overlapping element, like most drawing tools.
+   */
+  arrange(how: ArrangeHow): void {
+    const ids = new Set(this.selection().elementIds);
+    if (!ids.size) return;
+    const cur = this.report();
+    const changed = cur.bands.some((b) => {
+      const next = arrangeList(b.elements, ids, how);
+      return next.some((el, i) => el !== b.elements[i]);
+    });
+    if (!changed) return;
+    this.update((r) => r.bands.forEach((b) => (b.elements = arrangeList(b.elements, ids, how))));
   }
 
   snapValue(v: number): number {

@@ -21,12 +21,73 @@ dotnet run --project desktop/MyReport.Designer            # or: MyReportDesigner
 Or open `MyReport.Desktop.sln` in Visual Studio 2022 and press F5. **File › Open the sample report** opens the
 web's "Sales Orders" sample.
 
+## Templates and business-case discovery
+
+**File › New from template** (Ctrl+Shift+N, or **Templates** on the tool bar) opens ready-made reports. Each one has
+sample data stored in it (pasted JSON), so it previews at once; **Report › Data source** then connects your own data
+with the same field names (the card lists them).
+
+| Category | Templates |
+|---|---|
+| **Accounting** | Trial Balance (balance check), General Ledger, Receivables Aging (Current / 1–30 / 31–60 / 61–90 / 90+), Expense Analysis (chart, category × cost center) |
+| **HR** | Employee Directory, Payroll Register (gross, deductions, net, signatures), Leave Balances (low balances highlighted), Headcount Summary |
+| **Freight forwarding** | Shipment Register (by mode, delays in red), Job Profitability (margin, loss-making jobs), Trade Lanes & Volumes |
+| **Shipping agency** | Vessel Port Calls, Disbursement Account (proforma vs final, balance due), Cargo Manifest (per B/L, reefers), Demurrage & Detention |
+
+The templates live in `MyReport.Core/Templates` (`ReportTemplates.All`), so a server can offer them too.
+
+**Business case (AI discovery)** (File menu, the gallery's first page, or the chip in the AI panel) is a conversation with
+a consultant that works out which reports your business needs. Describe the business (any language; Arabic answers in
+Arabic) and on each turn it:
+
+- says what it understood and asks the questions that change the reports (data source, currency, grouping…);
+- proposes solutions: a template adapted to you (*Adapted for you:* the changes the AI assistant makes after opening it),
+  or a custom report with realistic sample rows when no template fits;
+- always offers **Discover more** topics: the next reports, KPIs or controls worth having.
+
+**Open in designer** opens the solution, sends the adaptations to the AI assistant (one undo step, as usual), and then
+the AI panel lists the discovery's next topics: click one, or **Continue the discovery…**, to go back to the conversation
+where it stopped (it is kept until you press **Start over** or close the designer). The discovery uses the service set in
+**AI › AI settings** and sends only the conversation and the template catalog, never your data or connection.
+
+## Reports in several languages (Report › Languages and translations, Ctrl+Shift+L)
+
+One report prints in two, three or more languages. Design it once in one language (the **design language**, the first in
+the list), add the others, and fill in the grid: every text of the report appears once, with a column per language.
+**Translate empty cells with AI** fills the gaps (check them before printing); a translation whose formulas don't match the
+original is left empty. An empty cell prints the design text.
+
+- **Choosing the language**: the dialog adds a report parameter **Language** (choices = the language codes). Preview asks
+  for it; a server or app passes `Language=ar` like any other parameter. `ar-SA` finds `ar`; an unknown code prints the
+  design language.
+- **Right to left**: printing Arabic, Urdu, Hebrew or Farsi from an English design (or the other way round) mirrors the
+  layout: elements change sides, left and right alignment and borders swap, table columns run from right to left. Turn it
+  off in the dialog if you lay out both directions yourself.
+- **Formulas stay**: `Page {PageNumber} of {TotalPages}` → `صفحة {PageNumber} من {TotalPages}`. Words inside formula strings
+  are translated too: `{iif(Paid, "Paid", "Due")}`.
+- **Data in several languages**: `{lang(Item, Item_ar, Item_fr)}` prints the value of the printed language, one argument per
+  report language in order (an empty value falls back to the first). Use it for columns such as `NameEn` / `NameAr`.
+- **Two languages on one page** (bilingual invoices): `{tr("Invoice", "ar")}` is the Arabic translation of "Invoice";
+  `{tr("Invoice")}` the printed language's. For example a title `Invoice / {tr("Invoice", "ar")}`.
+- In formulas, `@Language` is the printed language's code: `visibleWhen` `@Language == "ar"` shows an element in Arabic only.
+
+Saved as `localization` in the JSON (`languages`, `texts` keyed by the design text, `mirrorRtl`); the web viewer and the
+server do the same translation and mirroring. Example: the **Disbursement Account** template prints in English, Arabic
+and French, data included.
+
 ## Designing
 
 - **Bands**: Report Header, Page Header, Group Header/Footer (one pair per group), Detail, Page Footer,
   Report Footer. Drag a band's bottom edge to resize it. Show or hide bands with **Insert › Band**.
 - **Elements**: label, field/formula, line, box, image, table, chart (bar, horizontal bar, line, area, pie,
   doughnut), barcode (Code 128, EAN-13), QR code, cross table. Pick a tool, then click or drag on a band.
+- **What a QR code holds** (QR code › Content): `text` (its text, the default); `link`, a signed link to the document's
+  PDF on the report server (same as the text `{ReportUrl}`); `data`, a link to the **render server** that carries the
+  document's data (parameters and rows, compressed and signed): any phone camera opens it and the render server draws
+  the document from that data, with its PDF, no database needed. Set the render server's address and key in
+  **Report › Render server (data QR codes)** (the key is encrypted for your Windows user), and the QR code's Report to
+  the layout's name there. The Preview shows the real code; the design surface a sample. See
+  [QR code: scan it, get the PDF](../docs/integration.md#15-qr-code-scan-it-get-the-pdf).
 - **Fields**: drag a field from the left panel onto a band. A field dropped in Detail also gets its column
   title in the Page Header. Double-click a field to add it to the selected text. **Totals** has ready-made `sum()`s.
 - **Editing**: move with the mouse or the arrow keys (Shift = grid step, Ctrl = resize); use the handles to
@@ -118,6 +179,27 @@ Choose the service in **AI › AI settings**:
 Press **Test** to check the key and model. What is sent: the report design, the field names and, if
 ticked, 3 sample rows. The data source, connection and password are never sent. Keys are stored in
 `%AppData%\MyReport\ai.json`, encrypted for your Windows user.
+
+### Design from a paper, picture or PDF (AI › Design from a paper, picture or PDF, Ctrl+Shift+I)
+
+Choose or drop a file: a photo or scan of a printed report, invoice or form, a hand-drawn or digital prototype
+sketch, a screenshot, or a PDF. You can also drop it on the AI panel, or use the 📎 button in the panel's header.
+The AI builds the same layout as a report:
+
+- **Recreate the design**: the fixed wording becomes text, the values that change become `{fields}`, and the
+  boxes, lines, colours and font sizes follow the original. A table becomes column titles in the Page Header
+  and one row of fields in Detail. Sketches are tidied into a neat version of the same idea.
+- **Fill in pre-printed paper** (pictures only): only the values are placed, over the blanks of your form. The
+  scan becomes the page background, shown in the designer but not printed (see *Pre-printed forms*).
+- **Data**: either new fields with the values read from the document as sample data (the report opens as a new
+  report and previews at once), or the fields of the open report (your data source is kept, and Ctrl+Z goes back).
+- **Page**: the PDF's own page size, or for a picture the standard page closest to its shape (receipts,
+  landscape), or one you choose. Add notes for the AI if you like ("one row per container").
+
+Pictures are turned upright (phone photos), scaled to at most 1568 px and sent with the request; PDFs are sent
+as they are (up to 30 MB). The model must be able to read pictures: Claude models read pictures and PDFs. On
+OpenRouter, choose a vision model; the dialog warns when the chosen model reads text only. Afterwards the AI
+panel offers refinements ("match the fonts and spacing more closely").
 
 ## Data sources (Report › Data source)
 

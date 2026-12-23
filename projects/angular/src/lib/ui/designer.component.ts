@@ -23,6 +23,7 @@ import { DataSourceDialogComponent } from './designer/data-source-dialog.compone
 import { ViewerComponent } from './viewer/viewer.component';
 import { BandedTableDialogComponent } from './designer/banded-table-dialog.component';
 import { PropertiesPanelComponent } from './properties/properties-panel.component';
+import { DashboardViewComponent, removeTiles } from './dashboard/dashboard-view.component';
 import { parseParams, parseReport } from './inputs';
 import { toHeaders } from '../engine/dataSources';
 
@@ -36,7 +37,7 @@ import { toHeaders } from '../engine/dataSources';
 @Component({
   selector: 'myreport-designer',
   standalone: true,
-  imports: [FormsModule, CanvasComponent, LeftPanelComponent, PropertiesPanelComponent, DataSourceDialogComponent, ViewerComponent, BandedTableDialogComponent],
+  imports: [FormsModule, CanvasComponent, LeftPanelComponent, PropertiesPanelComponent, DataSourceDialogComponent, ViewerComponent, BandedTableDialogComponent, DashboardViewComponent],
   providers: [DesignerStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
@@ -62,6 +63,11 @@ import { toHeaders } from '../engine/dataSources';
         <span class="sep"></span>
         <button (click)="showData.set(true)">Data source…</button>
         <span class="sep"></span>
+        <span class="btn-group" style="margin:0" title="Edit the printed report or its interactive dashboard">
+          <button [class.on]="!store.dashboardMode()" (click)="setMode(false)">📄 Report</button>
+          <button [class.on]="store.dashboardMode()" (click)="setMode(true)">📊 Dashboard</button>
+        </span>
+        <span class="sep"></span>
         <label class="check">
           <input type="checkbox" [ngModel]="store.snap()" (ngModelChange)="store.snap.set($event)" /> Snap
         </label>
@@ -79,9 +85,13 @@ import { toHeaders } from '../engine/dataSources';
         }
         <button class="primary" (click)="showPreview.set(true)">▶ Preview</button>
       </header>
-      <main class="workspace">
+      <main class="workspace" [class.dash-mode]="store.dashboardMode()">
         <rpt-left-panel (openDataSource)="showData.set(true)" (openBandedTable)="showBanded.set(true)" />
-        <rpt-canvas />
+        @if (store.dashboardMode()) {
+          <rpt-dashboard-view [design]="true" />
+        } @else {
+          <rpt-canvas />
+        }
         <rpt-properties-panel />
       </main>
     </div>
@@ -195,6 +205,12 @@ export class MyReportDesignerComponent {
     });
   }
 
+  /** Switches between editing the bands and editing the dashboard. */
+  protected setMode(dashboard: boolean): void {
+    this.store.dashboardMode.set(dashboard);
+    this.store.select({ elementIds: [], bandId: null });
+  }
+
   /** Starts a new report from a template (the select resets itself to "New ▾"). */
   protected newFrom(kind: string): void {
     const make: Record<string, () => ReportDefinition> = {
@@ -266,10 +282,22 @@ export class MyReportDesignerComponent {
       return;
     }
     if (!ids.length && !(ctrl && key === 'v')) return;
+    if (store.dashboardMode()) {
+      // dashboard tiles: Delete removes, Escape deselects; moving is done with the mouse
+      if (key === 'delete' || key === 'backspace') {
+        e.preventDefault();
+        store.update((r) => removeTiles(r.dashboard, ids));
+      } else if (key === 'escape') store.select({ elementIds: [], bandId: null });
+      return;
+    }
 
     const selectedEls = () => report.bands.flatMap((b) => b.elements.filter((x) => ids.includes(x.id)));
 
-    if (key === 'delete' || key === 'backspace') {
+    if (ctrl && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
+      e.preventDefault();
+      const up = e.code === 'BracketRight';
+      store.arrange(up ? (e.shiftKey ? 'front' : 'forward') : e.shiftKey ? 'back' : 'backward');
+    } else if (key === 'delete' || key === 'backspace') {
       e.preventDefault();
       store.update((r) => r.bands.forEach((b) => (b.elements = b.elements.filter((x) => !ids.includes(x.id)))));
     } else if (ctrl && key === 'c') {

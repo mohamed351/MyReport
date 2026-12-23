@@ -30,10 +30,16 @@ public sealed record EvalContext
 ///   literals 123 1.5 "text" 'text' true false null · fields Customer address.city [Unit Price] · parameters @Country
 ///   operators + - * / % == = != &lt;&gt; &lt; &lt;= &gt; &gt;= &amp;&amp; and || or ! not  cond ? a : b
 ///   functions sum(Qty * Price) count() iif(…) upper(…) … · aggregates take an optional scope: report | page | group
-///   specials PageNumber TotalPages Now Today RowNumber ReportName
+///   specials PageNumber TotalPages Now Today RowNumber ReportName ReportUrl
 /// </summary>
 public static class Expressions
 {
+    /// <summary>
+    /// Where the report server puts this document's link (ReportUrl: scan the QR code, get the PDF). A parameter
+    /// name can't start with $, so it never clashes with the report's own parameters.
+    /// </summary>
+    public const string ReportUrlKey = "$ReportUrl";
+
     // ── values ──────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>Follows a dot path through nested objects/arrays. False when a step is missing.</summary>
@@ -393,6 +399,7 @@ public static class Expressions
             case "today": return DateTime.Today;
             case "rownumber": return (double)ctx.RowNumber;
             case "reportname": return ctx.ReportName;
+            case "reporturl": return ctx.Params != null && ctx.Params.TryGetValue(ReportUrlKey, out var url) ? url ?? "" : "";
             case "root": return ctx.Root;
         }
         if (low.StartsWith("parameters.")) return ParamValue(ctx, name["parameters.".Length..]);
@@ -477,6 +484,13 @@ public static class Expressions
         DateTime? D(int i) => i < v.Length ? ToDate(v[i]) : null;
         switch (name)
         {
+            case "tr": return v.ElementAtOrDefault(0); // translated before layout (Localization); the design shows the text itself
+            case "lang": return v.ElementAtOrDefault(0); // rewritten to langat(i, …) before layout; the design shows the first language
+            case "langat":
+            {
+                var picked = v.ElementAtOrDefault((int)ToNumber(v.ElementAtOrDefault(0)) + 1);
+                return picked is null or "" ? v.ElementAtOrDefault(1) : picked; // no value in that language: the design language's
+            }
             case "iif" or "if": return Truthy(v.ElementAtOrDefault(0)) ? v.ElementAtOrDefault(1) : v.ElementAtOrDefault(2);
             case "isnull" or "coalesce":
                 return v.FirstOrDefault(x => x != null && x is not "") ?? (name == "isnull" ? v.ElementAtOrDefault(1) : null);
@@ -632,6 +646,8 @@ public static class Expressions
         new("distinctcount", "distinctcount(expr)", "Number of different values", "Aggregate"),
         new("first", "first(expr)", "Value in the first row of the scope", "Aggregate"),
         new("last", "last(expr)", "Value in the last row of the scope", "Aggregate"),
+        new("tr", "tr(\"text\" [, \"ar\"])", "The text in the printed language (or the given one): Report › Languages and translations", "Text"),
+        new("lang", "lang(value, value_ar, value_fr…)", "The value in the printed language, one per report language in order, e.g. lang(Item, Item_ar)", "Text"),
         new("iif", "iif(condition, then, else)", "Pick a value by condition", "Logic"),
         new("isnull", "isnull(value, fallback)", "Fallback when empty", "Logic"),
         new("coalesce", "coalesce(a, b, …)", "First non-empty value", "Logic"),
@@ -668,7 +684,7 @@ public static class Expressions
         new("format", "format(value, \"currency\"|\"number\"|\"percent\"|\"date\", [decimals], [currency])", "Format a value", "Format"),
     ];
 
-    private static readonly HashSet<string> FunctionNames = [.. Functions.Select(f => f.Name), "if", "length"];
+    private static readonly HashSet<string> FunctionNames = [.. Functions.Select(f => f.Name), "if", "length", "langat" /* lang() as rewritten by Localization */];
 
-    public static readonly string[] SpecialFields = ["PageNumber", "TotalPages", "Now", "Today", "RowNumber", "ReportName"];
+    public static readonly string[] SpecialFields = ["PageNumber", "TotalPages", "Now", "Today", "RowNumber", "ReportName", "ReportUrl"];
 }

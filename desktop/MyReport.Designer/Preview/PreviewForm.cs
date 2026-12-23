@@ -304,7 +304,7 @@ public sealed class PreviewForm : ThemedForm
             }
             _status.Text = $"Laying out {data.Rows.Count} rows…";
             var started = DateTime.Now;
-            var doc = await Task.Run(() => DocumentBuilder.Build(_report, data.Rows, _params, data.Root, GdiMeasurer.Instance));
+            var doc = await Task.Run(() => DocumentBuilder.Build(_report, data.Rows, _params, data.Root, GdiMeasurer.Instance, _baseDir));
             _doc = doc;
             _view.Document = doc;
             LoadBookmarks(doc);

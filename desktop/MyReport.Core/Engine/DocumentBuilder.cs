@@ -12,6 +12,8 @@ public sealed class ViewItem
     public double Height { get; init; }
     public string Content { get; init; } = "";
     public TableRenderData? TableData { get; init; }
+    /// <summary>Maps: the markers (a map in Detail shows its row; elsewhere the rows of the band's scope).</summary>
+    public List<MapPoint>? MapPoints { get; init; }
 }
 
 public sealed class ViewBand
@@ -90,10 +92,10 @@ public static class DocumentBuilder
         };
     }
 
-    private static ViewItem EvaluateItem(ReportDefinition report, PlacedElement it, EvalContext ctx, Dictionary<string, string> lastValue, RowRule? rowStyle)
+    private static ViewItem EvaluateItem(ReportDefinition report, PlacedElement it, EvalContext ctx, Dictionary<string, string> lastValue, RowRule? rowStyle, bool detail = false)
     {
         var el = RowRules.Apply(it.El, rowStyle);
-        var content = el.Kind is "line" or "rect" or "table" or "chart" or "crosstab" ? ""
+        var content = el.Kind is "line" or "rect" or "table" or "chart" or "crosstab" or "map" ? ""
             : el.Kind == "image" ? Images.Resolve(el.Text, ctx) // URL, file, base64 or database bytes
             : Expressions.Render(el.Text, ctx, el.Format);
         var opts = el.FieldOptions;
@@ -126,11 +128,14 @@ public static class DocumentBuilder
         {
             El = el, Top = it.Top, Height = it.Height, Content = content, TableData = TableData(report, it, ctx),
             Rows = el.Kind is "chart" or "crosstab" ? ctx.Rows : null,
+            MapPoints = el.Kind == "map" && el.Map != null ? Maps.Points(el.Map, detail && ctx.Row != null ? [ctx.Row] : ctx.Rows, ctx) : null,
         };
     }
 
-    public static ViewDocument Build(ReportDefinition report, IReadOnlyList<Row> rows, IReadOnlyDictionary<string, object?> ps, object? root, ITextMeasurer measurer)
+    /// <param name="baseDirectory">The report's folder, for pictures given as file names (QR codes that hold the PDF).</param>
+    public static ViewDocument Build(ReportDefinition report, IReadOnlyList<Row> rows, IReadOnlyDictionary<string, object?> ps, object? root, ITextMeasurer measurer, string? baseDirectory = null)
     {
+        report = Localization.Apply(report, ps); // the language chosen by @Language: translated texts, mirrored for right to left
         var layout = new Paginator(measurer).Paginate(report, rows, ps, root);
         var wm = report.Watermark ?? new Watermark();
         var bg = report.Background ?? new PageBackground();
@@ -154,7 +159,7 @@ public static class DocumentBuilder
                         Top = pb.Top, Height = pb.Height,
                         Background = RowRules.HasBackground(rowStyle) ? rowStyle!.Background : null,
                         BackgroundRadius = RowRules.Radius(rowStyle),
-                        Items = pb.Items.Where(it => Holds(it.El.VisibleWhen, ctx)).Select(it => EvaluateItem(report, it, ctx, lastValue, rowStyle)).ToList(),
+                        Items = pb.Items.Where(it => Holds(it.El.VisibleWhen, ctx)).Select(it => EvaluateItem(report, it, ctx, lastValue, rowStyle, pb.Band.Type == "detail")).ToList(),
                     };
                 }).ToList(),
             };
@@ -178,7 +183,7 @@ public static class DocumentBuilder
         }
 
         var docCtx = new EvalContext { ReportName = report.Name, Params = ps, Root = root };
-        return new ViewDocument
+        var doc = new ViewDocument
         {
             Report = report, Pages = pages, Bookmarks = bookmarks, Watermark = wm, Background = bg,
             RowCount = layout.Sum(p => p.Rows.Count),
@@ -186,5 +191,8 @@ public static class DocumentBuilder
             BackgroundImage = Images.Resolve(bg.Image, docCtx),
             WatermarkImage = Images.Resolve(wm.Image, docCtx),
         };
+        // QR codes that hold the link, the PDF of this document or its data: made now that the pages are known
+        QrContents.Apply(doc, rows, ps, root);
+        return doc;
     }
 }

@@ -52,6 +52,8 @@
 .myreport .workspace { flex: 1; display: grid; grid-template-columns: 230px 1fr 290px; min-height: 0; }
 .myreport .panel { background: var(--panel); overflow: auto; padding: 8px 12px; display: flex; flex-direction: column; }
 .myreport .left-panel { border-right: 1px solid var(--border); }
+/* Dashboard mode: tiles are added from the dashboard's own toolbar, so the band toolbox is hidden */
+.myreport .workspace.dash-mode .left-panel > section:first-child { display: none; }
 .myreport .right-panel { border-left: 1px solid var(--border); }
 .myreport .panel h3 { margin: 6px 0 8px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
 .myreport .panel h4 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; }
@@ -90,6 +92,7 @@
 .myreport .btn-group button { padding: 2px 7px; min-width: 26px; }
 .myreport .group-row { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
 .myreport .group-row input { flex: 1; }
+.myreport .group-row select { min-width: 0; max-width: 48%; }
 
 /* Canvas */
 .myreport .canvas-scroll { overflow: auto; padding: 24px; min-width: 0; }

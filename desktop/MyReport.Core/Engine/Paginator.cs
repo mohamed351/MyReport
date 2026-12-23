@@ -181,18 +181,53 @@ public sealed class Paginator(ITextMeasurer measurer)
             contentStart = y;
         }
 
+        // A group header printed "in details" waits here and goes beside the next detail row (or inner group header).
+        // Nested headers that are all "in details" go beside the same row.
+        var inline = new List<(Band Band, double H, List<PlacedElement> Items, EvalContext Ctx)>();
+
+        static bool HasTable(Band b) => b.Elements.Any(e => (e.Kind == "table" && e.Table != null) || (e.Kind == "crosstab" && e.Crosstab != null));
+
+        void FlushInline() // nothing to sit beside: print them stacked, as if "above"
+        {
+            foreach (var p in inline)
+            {
+                if (y + p.H > bodyBottom && y > contentStart) StartPage();
+                cur.Bands.Add(new PlacedBand { Band = p.Band, Top = y, Height = p.H, Items = p.Items, Ctx = p.Ctx });
+                y += p.H;
+            }
+            inline.Clear();
+        }
+
         void PlaceFlow(Band band, EvalContext ctx, bool canBreak, double keepWith = 0, Row? pageRow = null)
         {
             if (band.Height <= 0) return;
             var table = band.Elements.FirstOrDefault(e => (e.Kind == "table" && e.Table != null) || (e.Kind == "crosstab" && e.Crosstab != null));
+            var pairs = inline.Count > 0 && table == null && band.Type is "detail" or "groupHeader";
+            if (!pairs) FlushInline();
             if (table != null) { PlaceTable(band, table, ctx, canBreak); return; }
             // a Detail row whose row rule changes the font is measured with that font, so it grows to fit
             var rowStyle = band.Type == "detail" && report.RowRules?.Any(r => r.ChangesFont) == true ? RowRules.StyleFor(report, MeasureCtx(ctx)) : null;
             var (h, items) = LayoutBand(band, ctx, true, rowStyle);
-            if (canBreak && y + h + keepWith > bodyBottom && y > contentStart) StartPage();
-            cur.Bands.Add(new PlacedBand { Band = band, Top = y, Height = h, Items = items, Ctx = ctx });
-            y += h;
+            var need = pairs ? Math.Max(h, inline.Max(p => p.H)) : h;
+            if (canBreak && y + need + keepWith > bodyBottom && y > contentStart) StartPage();
+            cur.Bands.Add(new PlacedBand { Band = band, Top = y, Height = need, Items = items, Ctx = ctx });
+            if (pairs)
+            {
+                // the headers are drawn after the row, so a row-rule background does not cover them
+                foreach (var p in inline) cur.Bands.Add(new PlacedBand { Band = p.Band, Top = y, Height = p.H, Items = p.Items, Ctx = p.Ctx });
+                inline.Clear();
+            }
+            y += need;
             if (pageRow != null) cur.Rows.Add(pageRow);
+        }
+
+        /// <summary>A group header "in details" waits and is placed beside the next detail row.</summary>
+        void HoldInline(Band? band, EvalContext ctx)
+        {
+            if (band == null || band.Height <= 0) return;
+            if (HasTable(band)) { Place(band, ctx); return; } // a table can't sit beside a row: print it above as usual
+            var (h, items) = LayoutBand(band, ctx, true);
+            inline.Add((band, h, items, ctx));
         }
 
         void Place(Band? band, EvalContext ctx, double keepWith = 0, Row? pageRow = null)
@@ -319,8 +354,11 @@ public sealed class Paginator(ITextMeasurer measurer)
             }
             foreach (var part in parts)
             {
-                Place(Visible("groupHeader", g.Id), baseCtx with { Row = part[0], Rows = part, RowNumber = rowNumber }, detail?.Height ?? 0);
+                var headerCtx = baseCtx with { Row = part[0], Rows = part, RowNumber = rowNumber };
+                if (g.Inline) HoldInline(Visible("groupHeader", g.Id), headerCtx);
+                else Place(Visible("groupHeader", g.Id), headerCtx, detail?.Height ?? 0);
                 Emit(level + 1, part);
+                FlushInline(); // every row of the group was hidden: the header still prints
                 Place(Visible("groupFooter", g.Id), baseCtx with { Row = part[^1], Rows = part, RowNumber = rowNumber });
             }
         }

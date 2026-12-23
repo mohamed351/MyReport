@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import type { ReportElement } from '../../model/types';
 import type { Row } from '../../engine/expressions';
 import { layoutChart } from '../../engine/chartLayout';
@@ -16,7 +16,7 @@ import { encodeQr } from '../../engine/qr';
       @for (p of prims(); track $index) {
         @switch (p.t) {
           @case ('path') {
-            <path [attr.d]="p.d" [attr.fill]="p.fill" [attr.stroke]="p.stroke ?? null" [attr.stroke-width]="p.sw ?? null" [attr.fill-opacity]="p.opacity ?? null">
+            <path [attr.d]="p.d" [attr.fill]="p.fill" [attr.stroke]="p.stroke ?? null" [attr.stroke-width]="p.sw ?? null" [attr.fill-opacity]="dim(p) ?? p.opacity ?? null" [style.cursor]="interactive() && p.cat !== undefined ? 'pointer' : null" (click)="onPick(p.cat, $event)">
               @if (p.title) { <title>{{ p.title }}</title> }
             </path>
           }
@@ -27,7 +27,7 @@ import { encodeQr } from '../../engine/qr';
             <polyline [attr.points]="p.points" fill="none" [attr.stroke]="p.stroke" [attr.stroke-width]="p.sw" stroke-linejoin="round" stroke-linecap="round" />
           }
           @case ('circle') {
-            <circle [attr.cx]="p.cx" [attr.cy]="p.cy" [attr.r]="p.r" [attr.fill]="p.fill" [attr.stroke]="p.stroke" [attr.stroke-width]="p.sw">
+            <circle [attr.cx]="p.cx" [attr.cy]="p.cy" [attr.r]="interactive() && p.cat !== undefined ? (p.r < 1 ? 7 : p.r + 1.5) : p.r" [attr.fill]="p.fill" [attr.fill-opacity]="interactive() && p.r < 1 ? 0 : dim(p)" [attr.stroke]="p.stroke" [attr.stroke-width]="p.sw" [style.cursor]="interactive() && p.cat !== undefined ? 'pointer' : null" (click)="onPick(p.cat, $event)">
               @if (p.title) { <title>{{ p.title }}</title> }
             </circle>
           }
@@ -42,6 +42,19 @@ import { encodeQr } from '../../engine/qr';
 export class ChartViewComponent {
   readonly el = input.required<ReportElement>();
   readonly rows = input<Row[]>([]);
+  /** Dashboards: marks are clickable (pick emits the category) and categories not in `selected` are dimmed. */
+  readonly interactive = input(false);
+  readonly selected = input<string[]>([]);
+  readonly pick = output<string>();
+  protected dim(p: { cat?: string }): number | null {
+    const sel = this.selected();
+    return sel.length && p.cat !== undefined && !sel.includes(p.cat) ? 0.28 : null;
+  }
+  protected onPick(cat: string | undefined, e: Event): void {
+    if (!this.interactive() || cat === undefined) return;
+    e.stopPropagation();
+    this.pick.emit(cat);
+  }
   readonly prims = computed(() => {
     const el = this.el();
     return el.chart ? layoutChart(el.chart, this.rows(), el.w, el.h, el.style.fontSize, el.style.color) : [];
@@ -113,7 +126,9 @@ export class BarcodeViewComponent {
         @if (m.error) {
           <text [attr.x]="el().w / 2" [attr.y]="el().h / 2" text-anchor="middle" font-size="11" fill="#c4372f">{{ m.error }}</text>
         } @else {
-          <path [attr.d]="m.d" [attr.fill]="el().qr?.color || '#000000'" shape-rendering="crispEdges" />
+          <svg [attr.x]="m.x" [attr.y]="m.y" [attr.width]="m.side" [attr.height]="m.side" [attr.viewBox]="m.box" shape-rendering="crispEdges">
+            <path [attr.d]="m.d" [attr.fill]="el().qr?.color || '#000000'" />
+          </svg>
         }
       }
     </svg>
@@ -125,16 +140,21 @@ export class QrViewComponent {
   readonly model = computed(() => {
     const el = this.el();
     const res = encodeQr(this.value(), el.qr?.errorCorrection ?? 'M');
-    if (res.error) return { error: res.error, d: '' };
+    if (res.error) return { error: res.error, d: '', x: 0, y: 0, side: 0, box: '' };
+    // Drawn in module units (one unit = one module) and scaled by the viewBox: every edge falls on the same grid,
+    // so no seams between modules at any zoom or print resolution. Dark runs of a row are one rectangle.
     const quiet = 4;
-    const cell = Math.min(el.w, el.h) / (res.size + quiet * 2);
-    const ox = (el.w - cell * res.size) / 2;
-    const oy = (el.h - cell * res.size) / 2;
-    const c3 = +cell.toFixed(3);
+    const n = res.size;
+    const side = Math.min(el.w, el.h);
     let d = '';
-    for (let r = 0; r < res.size; r++)
-      for (let c = 0; c < res.size; c++)
-        if (res.modules[r][c]) d += `M${+(ox + c * cell).toFixed(3)},${+(oy + r * cell).toFixed(3)}h${c3}v${c3}h${-c3}Z`;
-    return { error: '', d };
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++) {
+        if (!res.modules[r][c]) continue;
+        let len = 1;
+        while (c + len < n && res.modules[r][c + len]) len++;
+        d += `M${c} ${r}h${len}v1h-${len}z`;
+        c += len - 1;
+      }
+    return { error: '', d, x: (el.w - side) / 2, y: (el.h - side) / 2, side, box: `${-quiet} ${-quiet} ${n + quiet * 2} ${n + quiet * 2}` };
   });
 }

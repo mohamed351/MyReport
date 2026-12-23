@@ -1,6 +1,7 @@
 import type { ReportElement, TableColumn } from '../model/types';
 import { aggregate, formatValue, getPath, type Row } from './expressions';
 import type { TableRenderData } from './table';
+import { compareNaturalBase } from './intl';
 
 export interface Pivot {
   rowKeys: string[];
@@ -13,7 +14,7 @@ export interface Pivot {
 }
 
 const num = (v: unknown): number | null => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
-const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+const byName = compareNaturalBase;
 // Braces would be read as expressions when the cell text is rendered.
 const literal = (s: string) => s.replace(/[{}]/g, '');
 

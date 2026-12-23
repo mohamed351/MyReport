@@ -84,6 +84,66 @@ public sealed class MyReportOptions
     public bool EnableReportList { get; set; } = true;
 
     /// <summary>
+    /// Converts Stimulsoft .mrt and Crystal (RptToXml) files at POST {base}/import (the file in the body; the answer is
+    /// { report, source, warnings }). Nothing is saved or run. Default true; turn off where no one designs reports.
+    /// </summary>
+    public bool EnableImport { get; set; } = true;
+
+    // ── PDF and the document link (scan the QR code, get the PDF) ──────────────────────────────────
+
+    /// <summary>
+    /// PDF files at GET {base}/pdf and export/pdf, made by headless Microsoft Edge, Google Chrome or Chromium from the
+    /// server's HTML rendering (no extra library; Edge is part of Windows). Default true.
+    /// </summary>
+    public bool EnablePdf { get; set; } = true;
+
+    /// <summary>The browser that makes PDFs. Default: Edge, then Chrome, then Chromium, wherever they are usually installed.</summary>
+    public string? PdfBrowserPath { get; set; }
+
+    /// <summary>How long one PDF may take. Default 60 seconds.</summary>
+    public TimeSpan PdfTimeout { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>PDFs made at the same time (each is a browser process). Default 2; more requests wait.</summary>
+    public int MaxConcurrentPdfs { get; set; } = 2;
+
+    /// <summary>
+    /// The address phones reach the app at, for ReportUrl links, e.g. "https://erp.example.com" (with the app's
+    /// path base, if any). Default: the address of the request that ran the report; set it when the app is behind a
+    /// proxy or the report is printed from an internal address that phones can't reach.
+    /// </summary>
+    public string? PublicUrl { get; set; }
+
+    /// <summary>
+    /// The ReportUrl special field: a signed link to this document's PDF (same report, connection and parameter values;
+    /// nobody can change them). Put {ReportUrl} in a QR code: scanning it opens the PDF. Default true.
+    /// </summary>
+    public bool EnableReportUrl { get; set; } = true;
+
+    /// <summary>
+    /// How long a ReportUrl link works. Default 10 years (a printed invoice is scanned long after). The links are signed
+    /// with the app's Data Protection keys: keep them (PersistKeysToFileSystem / a database) or old links stop working.
+    /// </summary>
+    public TimeSpan ReportUrlLifetime { get; set; } = TimeSpan.FromDays(3650);
+
+    // ── data QR codes: links to the render server that carry the data ──────────────────────────────
+
+    /// <summary>
+    /// The render server's address for QR codes with content "data" whose Server is empty, e.g.
+    /// "https://render.example.com/r". Scanning such a code opens the document drawn from the data in the code.
+    /// </summary>
+    public string? RenderServerUrl { get; set; }
+
+    /// <summary>The id of the key that signs data links (the render server finds the secret by it). Default "k1".</summary>
+    public string? RenderServerKeyId { get; set; }
+
+    /// <summary>
+    /// The secret that signs data links, shared with the render server (at least 16 characters; "base64:…" for random
+    /// bytes). Without it the links are not signed, and a render server that requires signatures refuses them.
+    /// Keep it out of source control (user secrets, environment variable, key vault).
+    /// </summary>
+    public string? RenderServerKey { get; set; }
+
+    /// <summary>
     /// Runs before every report: check access, set parameters the user may not choose (tenant, user id), or pick the
     /// connection. Throw <see cref="ReportException"/> (or call <see cref="ReportRunContext.Deny"/>) to refuse.
     /// </summary>

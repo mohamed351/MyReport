@@ -59,6 +59,8 @@ public sealed class MainForm : Form
         _ai.GetRows = () => _data.Rows;
         _ai.Apply = ApplyFromAi;
         _ai.Undo = Undo;
+        _ai.Discover = ask => OpenGallery(TemplateGalleryForm.DiscoverPage, ask);
+        _ai.DesignFromFile = DesignFromFile;
         Load += (_, _) => Theme.Apply(this);
 
         if (openPath != null && File.Exists(openPath)) Open(openPath);
@@ -143,7 +145,11 @@ public sealed class MainForm : Form
         menu.Items.AddRange([
             M("&File",
                 I("&New", () => { if (ConfirmDiscard()) SetReport(Defaults.NewReport(), null); }, Keys.Control | Keys.N),
+                I("New from &template…", () => OpenGallery(null), Keys.Control | Keys.Shift | Keys.N),
+                I("Business case (AI &discovery)…", () => OpenGallery(TemplateGalleryForm.DiscoverPage)),
+                I("New from a paper, picture or &PDF (AI)…", () => DesignFromFile(null)),
                 I("&Open…", OpenDialog, Keys.Control | Keys.O),
+                I("&Import Crystal / Stimulsoft…", () => { if (ConfirmDiscard() && ImportForm.Run(this) is { } imported) { SetReport(imported, null); _dirty = true; UpdateTitle(); } }),
                 I("&Save", () => Save(false), Keys.Control | Keys.S),
                 I("Save &as…", () => Save(true), Keys.Control | Keys.Shift | Keys.S),
                 S(),
@@ -159,15 +165,26 @@ public sealed class MainForm : Form
                 I("&Copy", () => WhenSurface(_surface.CopySelection), Keys.Control | Keys.C),
                 I("&Paste", () => WhenSurface(_surface.Paste), Keys.Control | Keys.V),
                 I("&Duplicate", () => WhenSurface(_surface.Duplicate), Keys.Control | Keys.D),
-                I("Select &all", () => WhenSurface(_surface.SelectAll), Keys.Control | Keys.A)),
+                I("Select &all", () => WhenSurface(_surface.SelectAll), Keys.Control | Keys.A),
+                S(),
+                // the design surface handles the keys; the menu only shows them
+                M("A&rrange",
+                    new ToolStripMenuItem("Bring to front", null, (_, _) => _surface.Arrange("front")) { ShortcutKeyDisplayString = "Ctrl+Shift+]" },
+                    new ToolStripMenuItem("Bring forward", null, (_, _) => _surface.Arrange("forward")) { ShortcutKeyDisplayString = "Ctrl+]" },
+                    new ToolStripMenuItem("Send backward", null, (_, _) => _surface.Arrange("backward")) { ShortcutKeyDisplayString = "Ctrl+[" },
+                    new ToolStripMenuItem("Send to back", null, (_, _) => _surface.Arrange("back")) { ShortcutKeyDisplayString = "Ctrl+Shift+[" })),
             insert,
             M("&Report",
                 I("&Data source…", EditDataSource, Keys.Control | Keys.Shift | Keys.D),
                 I("Reload data", () => _ = LoadDataAsync(), Keys.Control | Keys.R),
+                I("&Analyze data (insights, AI)…", () => InsightsForm.Open(this, () => _report, BaseDir, ApplyFromAi), Keys.F7),
                 I("&Groups…", EditGroups, Keys.Control | Keys.G),
                 I("&Parameters…", EditParameters),
+                I("&Languages and translations…", EditLanguages, Keys.Control | Keys.Shift | Keys.L),
+                PageMenu(),
                 I("&Background / pre-printed form…", EditBackground),
                 I("Report properties (page, filter, sort, watermark)", () => { _surface.Select([]); ShowProperties(); }),
+                I("Render &server (data QR codes)…", () => { using var f = new RenderServerForm(); f.ShowDialog(this); }),
                 S(),
                 I("Pre&view", Preview, Keys.F5)),
             M("&View",
@@ -179,7 +196,9 @@ public sealed class MainForm : Form
                 I("Snap to grid", () => _surface.SnapToGrid = !_surface.SnapToGrid),
                 S(),
                 ThemeMenu()),
-            M("&AI", I("AI &assistant", ShowAi, Keys.Control | Keys.Shift | Keys.A), I("AI &settings (Claude or OpenRouter)…", () => _ai.OpenSettingsFromMenu())),
+            M("&AI", I("AI &assistant", ShowAi, Keys.Control | Keys.Shift | Keys.A),
+                I("Design from a paper, picture or &PDF…", () => DesignFromFile(null), Keys.Control | Keys.Shift | Keys.I),
+                I("AI &settings (Claude or OpenRouter)…", () => _ai.OpenSettingsFromMenu())),
             M("&Help", I("Formula reference", ShowFormulaHelp), I("About", () => MessageBox.Show(this,
                 "MyReport Designer for Windows.\n\nReports are saved as JSON in the same format as the MyReport web designer, so a report can be designed here and run on the web (JSON and OData sources) and the other way round.\n\nSQL Server and PostgreSQL sources connect directly from this app.",
                 "About", MessageBoxButtons.OK, MessageBoxIcon.Information))),
@@ -200,6 +219,7 @@ public sealed class MainForm : Form
         }
         Image Ic(char g) => Theme.Icon(g, null, 20);
         B("New", Ic(Theme.G.New), "New report (Ctrl+N)", () => { if (ConfirmDiscard()) SetReport(Defaults.NewReport(), null); });
+        B("Templates", Ic('\uE8F1'), "New from a template: accounting, HR, forwarding, shipping agency, or AI discovery of your business case (Ctrl+Shift+N)", () => OpenGallery(null));
         B("Open", Ic(Theme.G.Open), "Open (Ctrl+O)", OpenDialog);
         B("Save", Ic(Theme.G.Save), "Save (Ctrl+S)", () => Save(false));
         bar.Items.Add(new ToolStripSeparator());
@@ -257,7 +277,15 @@ public sealed class MainForm : Form
         color.Click += (_, _) => PickColor(true);
         var back = new ToolStripButton(Theme.Icon(Theme.G.Fill, Theme.Accent)) { ToolTipText = "Fill color", DisplayStyle = ToolStripItemDisplayStyle.Image, Padding = new Padding(3) };
         back.Click += (_, _) => PickColor(false);
-        fmt.Items.AddRange([color, back, new ToolStripSeparator()]);
+        var opacity = new ToolStripDropDownButton("Opacity") { ToolTipText = "See-through: let what lies behind the element show", DisplayStyle = ToolStripItemDisplayStyle.Text };
+        foreach (var pct in new[] { 100, 85, 70, 50, 30, 15 })
+            opacity.DropDownItems.Add(pct == 100 ? "100 % (solid)" : $"{pct} %", null, (_, _) => ApplyStyle(s => s.Opacity = pct == 100 ? null : pct / 100.0));
+        opacity.DropDownOpening += (_, _) =>
+        {
+            var cur = _surface.Selected.Count > 0 ? (int)Math.Round(_surface.Selected[0].Style.Alpha * 100) : -1;
+            foreach (ToolStripMenuItem i in opacity.DropDownItems) i.Checked = i.Text!.StartsWith(cur + " ");
+        };
+        fmt.Items.AddRange([color, back, opacity, new ToolStripSeparator()]);
         foreach (var (text, how) in new[] { ("Align lefts", "left"), ("Align tops", "top"), ("Same width", "width") })
         {
             var b = new ToolStripButton(text) { ToolTipText = "Align the selection to the first selected element" };
@@ -371,12 +399,13 @@ public sealed class MainForm : Form
     [
         ("text", "Label"), ("field", "Field / formula"), ("line", "Line"), ("rect", "Rectangle"), ("image", "Image"),
         ("table", "Table"), ("chart", "Chart"), ("barcode", "Barcode"), ("qrcode", "QR code"), ("crosstab", "Cross table"),
+        ("map", "Map"),
     ];
 
     private static string ToolIcon(string kind) => kind switch
     {
         "text" => "Label", "field" => "Field", "line" => "Line", "rect" => "Box", "image" => "Image", "table" => "Table",
-        "chart" => "Chart", "barcode" => "Barcode", "qrcode" => "QR", "crosstab" => "Pivot", _ => kind,
+        "chart" => "Chart", "barcode" => "Barcode", "qrcode" => "QR", "crosstab" => "Pivot", "map" => "Map", _ => kind,
     };
 
     private static Image ToolImage(string kind, int size = 16) => kind switch
@@ -384,7 +413,7 @@ public sealed class MainForm : Form
         "text" => Theme.Icon(Theme.G.Label, null, size), "field" => Theme.Icon(Theme.G.Field, null, size), "line" => Theme.Icon(Theme.G.Line, null, size),
         "rect" => Theme.Icon(Theme.G.Box, null, size), "image" => Theme.Icon(Theme.G.Image, null, size), "table" => Theme.Icon(Theme.G.Table, null, size),
         "chart" => Theme.Icon(Theme.G.Chart, null, size), "barcode" => Theme.BarcodeIcon(size), "qrcode" => Theme.Icon(Theme.G.Qr, null, size),
-        "crosstab" => Theme.Icon(Theme.G.Crosstab, null, size), _ => Theme.Icon(Theme.G.Add, null, size),
+        "crosstab" => Theme.Icon(Theme.G.Crosstab, null, size), "map" => Theme.Icon(Theme.G.MapPin, null, size), _ => Theme.Icon(Theme.G.Add, null, size),
     };
 
     private void CheckTool(string? kind)
@@ -429,7 +458,68 @@ public sealed class MainForm : Form
         _surface.Select([]);
         _dirty = false;
         UpdateTitle();
-        _ = LoadDataAsync();
+        _loadTask = LoadDataAsync();
+    }
+
+    /// <summary>The data load started by the last <see cref="SetReport"/> (a template's request to the AI waits for its fields).</summary>
+    private Task _loadTask = Task.CompletedTask;
+
+    /// <summary>
+    /// The template gallery and the business-case discovery. A template opens with its sample data; a discovery
+    /// solution also goes to the AI assistant for the adaptations it needs, and then the panel offers to discover more.
+    /// </summary>
+    private async void OpenGallery(string? page, string? ask = null)
+    {
+        ReportDefinition? report;
+        string name, request;
+        List<string> more;
+        bool fromDiscovery, preview;
+        using (var f = new TemplateGalleryForm(page, ask))
+        {
+            if (f.ShowDialog(this) != DialogResult.OK || f.Chosen == null) return;
+            (report, name, request, more, fromDiscovery, preview) = (f.Chosen, f.ChosenName, f.DesignRequest, f.DiscoverMore, f.FromDiscovery, f.PreviewAfterOpen);
+        }
+        if (!ConfirmDiscard()) return;
+        SetReport(report, null);
+        _status.Text = $"Opened “{name}” with sample data. Report › Data source connects your own data: keep the same field names.";
+        await _loadTask;
+        if (preview) Preview();
+        if (!fromDiscovery) return;
+        ShowAi();
+        if (request != "") await _ai.AskAsync(request);
+        _ai.ShowDiscoverMore(
+            $"✓ Solution found: “{name}” is open in the designer{(request != "" ? " and adapted to your business" : "")}. " +
+            "It uses sample data until you connect yours (Report › Data source).\n\nShall we discover more? Pick a topic, or continue the discovery.",
+            more);
+    }
+
+    /// <summary>
+    /// The AI recreates a design from a paper scan, photo, prototype sketch or PDF. With sample data it opens as a new
+    /// report; with the open report's fields it replaces the design as one undo step. The AI panel then offers refinements.
+    /// </summary>
+    private async void DesignFromFile(string? path)
+    {
+        ReportDefinition result;
+        string explanation, file;
+        List<string> problems;
+        bool keepsData;
+        using (var f = new DesignFromFileForm(_report, _data.Fields, _data.Rows, path))
+        {
+            if (f.ShowDialog(this) != DialogResult.OK || f.Result == null) return;
+            (result, explanation, problems, keepsData, file) = (f.Result, f.Explanation, f.Problems, f.KeepsData, f.FileName);
+        }
+        if (keepsData) ApplyFromAi(result);
+        else
+        {
+            if (!ConfirmDiscard()) return;
+            SetReport(result, null);
+            _dirty = true;
+            UpdateTitle();
+            await _loadTask;
+        }
+        _status.Text = $"Designed from “{file}”. Check it in the preview; ask the AI assistant for any change.";
+        ShowAi();
+        _ai.ShowDesignedFromFile(file, explanation, problems, keepsData);
     }
 
     private ToolStripMenuItem ThemeMenu()
@@ -694,6 +784,31 @@ public sealed class MainForm : Form
         _ = LoadDataAsync();
     }
 
+    /// <summary>Report › Page: orientation and named paper sizes, with the current ones checked.</summary>
+    private ToolStripMenuItem PageMenu()
+    {
+        var m = new ToolStripMenuItem("Pa&ge");
+        void Set(Action<PageSettings> change)
+        {
+            change(_report.Page);
+            _surface.RefreshLayout();
+            Commit();
+        }
+        var portrait = new ToolStripMenuItem("&Portrait", null, (_, _) => Set(p => p.Orientation = "portrait"));
+        var landscape = new ToolStripMenuItem("&Landscape", null, (_, _) => Set(p => p.Orientation = "landscape"));
+        m.DropDownItems.AddRange([portrait, landscape, new ToolStripSeparator()]);
+        var sizes = PageSettings.Sizes.Select(s => new ToolStripMenuItem(s.Name, null, (_, _) => Set(p => p.PaperSize = s.Name))).ToList();
+        m.DropDownItems.AddRange([.. sizes]);
+        m.DropDownOpening += (_, _) =>
+        {
+            portrait.Checked = _report.Page.Orientation == "portrait";
+            landscape.Checked = !portrait.Checked;
+            var name = _report.Page.PaperSize;
+            foreach (var s in sizes) s.Checked = s.Text == name;
+        };
+        return m;
+    }
+
     private void EditBackground()
     {
         using var f = new BackgroundForm(_report);
@@ -710,6 +825,21 @@ public sealed class MainForm : Form
         f.ShowDialog(this);
         _surface.RefreshLayout();
         Commit();
+    }
+
+    /// <summary>The report's languages and the translations of its texts; @Language chooses one when it runs.</summary>
+    private void EditLanguages()
+    {
+        Validate();
+        using var f = new LanguagesForm(_report);
+        if (f.ShowDialog(this) != DialogResult.OK) return;
+        f.Apply();
+        Commit();
+        UpdateFields();
+        var langs = _report.Localization?.Languages ?? [];
+        _status.Text = langs.Count > 1
+            ? $"The report prints in {string.Join(", ", langs.Select(l => l.Name))}. Preview (F5) asks which one (the Language parameter)."
+            : "";
     }
 
     private void EditParameters()
@@ -861,9 +991,9 @@ public sealed class MainForm : Form
         color.Click += (_, _) =>
         {
             if (_surface.Selected.Count == 0) return;
-            using var d = new ColorDialog { FullOpen = true, Color = ReportPainter.ParseColor(_surface.Selected[0].Style.BorderColor) };
+            using var d = new ColorAlphaForm(_surface.Selected[0].Style.BorderColor);
             if (d.ShowDialog(this) != DialogResult.OK) return;
-            var hex = ReportPainter.ToHex(d.Color);
+            var hex = d.Value;
             ApplyStyle(s => { s.BorderColor = hex; if (s.BorderWidth <= 0) s.BorderWidth = 1; });
         };
         menu.DropDownItems.AddRange([width, dash, round, color]);
@@ -898,9 +1028,10 @@ public sealed class MainForm : Form
     private void PickColor(bool text)
     {
         if (_surface.Selected.Count == 0) return;
-        using var d = new ColorDialog { FullOpen = true };
+        var first = _surface.Selected[0].Style;
+        using var d = new ColorAlphaForm(text ? first.Color : first.Background);
         if (d.ShowDialog(this) != DialogResult.OK) return;
-        var hex = ReportPainter.ToHex(d.Color);
+        var hex = d.Value;
         ApplyStyle(s => { if (text) s.Color = hex; else s.Background = hex; });
     }
 

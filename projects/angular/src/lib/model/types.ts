@@ -10,7 +10,7 @@ export type BandType =
   | 'pageFooter'
   | 'reportFooter';
 
-export type ElementKind = 'text' | 'field' | 'line' | 'rect' | 'image' | 'table' | 'chart' | 'barcode' | 'qrcode' | 'crosstab';
+export type ElementKind = 'text' | 'field' | 'line' | 'rect' | 'image' | 'table' | 'chart' | 'barcode' | 'qrcode' | 'crosstab' | 'map';
 export type HAlign = 'left' | 'center' | 'right';
 export type VAlign = 'top' | 'middle' | 'bottom';
 
@@ -29,6 +29,8 @@ export interface ElementStyle {
   padding: number;
   /** Rounded corners in px (text, fields and rectangles); 0 or empty = square. Also set by the desktop designer. */
   radius?: number;
+  /** See-through 0–1 (empty = solid): what lies behind the element shows. Colors may also carry alpha (#rrggbbaa). */
+  opacity?: number;
 }
 
 export type FormatKind = 'none' | 'number' | 'currency' | 'percent' | 'date' | 'datetime' | 'time';
@@ -62,6 +64,8 @@ export interface ReportElement {
   qr?: QrSpec;
   /** Only for kind 'crosstab'. */
   crosstab?: CrossTabSpec;
+  /** Only for kind 'map'. */
+  map?: MapSpec;
   /** Expression; the element is hidden when it evaluates to false, e.g. "Amount > 100". */
   visibleWhen?: string;
   /** Extra options for labels and fields. */
@@ -163,6 +167,8 @@ export interface Group {
   id: string;
   field: string;
   direction: 'asc' | 'desc';
+  /** 'above' (default): the group header has its own line. 'inline': it prints beside the group's first detail row. */
+  headerPosition?: 'above' | 'inline';
 }
 
 export interface SortSpec {
@@ -242,6 +248,75 @@ export interface ReportDefinition {
   rowRules?: RowRule[];
   watermark?: Watermark;
   background?: PageBackground;
+  /** Languages the report prints in and the translations of its texts; the parameter @Language picks one at run time. */
+  localization?: ReportLocalization;
+  /** An interactive web dashboard over the report's data: tiles on a grid, filter drop-downs, click-to-filter, auto-refresh. */
+  dashboard?: DashboardSpec;
+}
+
+/**
+ * A dashboard: tiles placed on a grid of `columns` columns and rows `rowHeight` px tall. Every tile shows the rows that
+ * pass the dashboard's filters (drop-downs plus categories clicked on charts), so the tiles stay in step.
+ */
+export interface DashboardSpec {
+  /** Grid columns (default 12). */
+  columns: number;
+  /** Height of one grid row in px (default 80). */
+  rowHeight: number;
+  /** Space between tiles in px (default 12). */
+  gap?: number;
+  /** Reload the data every so many seconds; 0 or empty = never. */
+  refreshSeconds?: number;
+  /** Page background behind the tiles; empty = theme. */
+  background?: string;
+  /** Drop-down filters shown above the tiles. */
+  filters: DashboardFilter[];
+  tiles: DashboardTile[];
+}
+
+export interface DashboardFilter {
+  /** Data field filtered on. */
+  field: string;
+  /** Caption; empty = the field name. */
+  label?: string;
+}
+
+/**
+ * One tile. `el` is an ordinary report element (field = KPI number, text, chart, table, crosstab, map), so the
+ * designer's property editors work on it; its x/y/w/h are not used: the grid cell (x, y, w, h in grid units) is.
+ */
+export interface DashboardTile {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Caption at the top of the tile; empty = none (charts show their own title). */
+  title?: string;
+  /** KPI tiles: a smaller line under the number, a template like "{count()} orders". */
+  subtitle?: string;
+  el: ReportElement;
+}
+
+/**
+ * A report in two, three or more languages. Texts are written in the first (design) language; `texts` gives each
+ * one in the other languages, keyed by the design text, formulas included:
+ * "Page {PageNumber} of {TotalPages}" → { ar: "صفحة {PageNumber} من {TotalPages}" }.
+ */
+export interface ReportLocalization {
+  languages: ReportLanguage[];
+  /** design text → language code → translation */
+  texts: Record<string, Record<string, string>>;
+  /** Mirror the layout when the printed language's direction differs from the design language's. Default true. */
+  mirrorRtl?: boolean;
+}
+
+export interface ReportLanguage {
+  /** ISO code: en, ar, fr, ur… */
+  code: string;
+  name: string;
+  /** Right to left; empty = from the code (ar, he, fa, ur…). */
+  rtl?: boolean;
 }
 
 export type ParameterType = 'string' | 'number' | 'date' | 'boolean';
@@ -298,6 +373,28 @@ export interface PageBackground {
 export type AggregateKind = 'sum' | 'count' | 'avg' | 'min' | 'max';
 export type ChartType = 'bar' | 'hbar' | 'line' | 'area' | 'pie' | 'doughnut';
 
+/**
+ * A street map with one marker per row (latitude / longitude columns) on OpenStreetMap-style tiles.
+ * The tiles load from the tile server when the report is shown (internet needed).
+ */
+export interface MapSpec {
+  latField: string;
+  lngField: string;
+  /** Text beside each marker, e.g. "{City}" ('' = no labels). */
+  label: string;
+  markerColor: string;
+  /** Marker diameter in px. */
+  markerSize: number;
+  /** Tile URL with {z}, {x}, {y} (and optionally {s}). */
+  tileUrl: string;
+  /** The tile provider's credit, shown in the corner (required by OpenStreetMap). */
+  attribution: string;
+  /** 0 = fit all markers; 1 (world) to 19 (street) = fixed zoom centred on the markers. */
+  zoom: number;
+  /** The closest zoom when fitting. */
+  maxZoom: number;
+}
+
 /** A chart over the rows in its band's scope, grouped by a category field. */
 export interface ChartSpec {
   type: ChartType;
@@ -307,6 +404,8 @@ export interface ChartSpec {
   valueFields: string[];
   aggregate: AggregateKind;
   sort: 'none' | 'category' | 'valueDesc' | 'valueAsc';
+  /** When the category is a date: one category per day, month, quarter or year, in time order. */
+  dateGroup?: 'day' | 'month' | 'quarter' | 'year';
   /** Extra categories fold into "Other". */
   maxCategories: number;
   showLegend: boolean;
@@ -326,7 +425,20 @@ export interface BarcodeSpec {
 export interface QrSpec {
   errorCorrection: 'L' | 'M' | 'Q' | 'H';
   color: string;
+  /**
+   * What the code holds. text (default): the element's text template. link: the document's PDF link from the
+   * report server ({ReportUrl}). data: a link to the render server that carries the document's data (parameters and
+   * rows, compressed and signed); any phone camera opens it and the render server draws the document from it.
+   * The report server or the desktop designer makes it (it is signed with their key).
+   */
+  content?: QrContent;
+  /** Content data: the render server's address, e.g. https://render.example.com/r. Empty: the app's default. */
+  server?: string;
+  /** Content data: the report's name on the render server. Empty: the report's name. */
+  report?: string;
 }
+
+export type QrContent = 'text' | 'link' | 'data';
 
 /** Pivot: one row per rowField value, one column per columnField value, cells = aggregate(valueField). */
 export interface CrossTabSpec {

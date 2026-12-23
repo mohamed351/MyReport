@@ -152,7 +152,7 @@ public sealed class GroupsForm : ThemedForm
 {
     private readonly ReportDefinition _r;
     private readonly ListBox _list;
-    private readonly PropertyGrid _props = new() { Dock = DockStyle.Fill, ToolbarVisible = false, HelpVisible = false, PropertySort = PropertySort.NoSort };
+    private readonly PropertyGrid _props = new() { Dock = DockStyle.Fill, ToolbarVisible = false, HelpVisible = true, PropertySort = PropertySort.NoSort };
 
     public GroupsForm(ReportDefinition r, IReadOnlyList<FieldInfo> fields)
     {
@@ -166,7 +166,7 @@ public sealed class GroupsForm : ThemedForm
         {
             var g = (Group)o;
             var i = _r.Groups.IndexOf(g);
-            return ($"{i + 1}.  {(g.Field == "" ? "(no field)" : g.Field)}", g.Direction == "desc" ? "Z → A" : "A → Z");
+            return ($"{i + 1}.  {(g.Field == "" ? "(no field)" : g.Field)}", (g.Direction == "desc" ? "Z → A" : "A → Z") + (g.Inline ? " · header in details" : ""));
         });
 
         var add = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = 220, Margin = new Padding(0, 4, 6, 0) };

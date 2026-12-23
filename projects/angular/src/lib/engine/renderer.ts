@@ -1,6 +1,7 @@
 import type { Band, BandType, ReportDefinition, ReportElement } from '../model/types';
 import { getPath, renderTemplate, type EvalContext, type Row } from './expressions';
 import { canGrow, measureTextHeight } from './measure';
+import { compareNaturalBase } from './intl';
 import { columnWidths, tableCellStyle } from './table';
 import { crosstabAsTable } from './crosstab';
 import { filterRows, type ParamValues } from './parameters';
@@ -97,7 +98,8 @@ function tableRowHeight(table: ReportElement, widths: number[], base: number, te
     if (!tpl) return;
     const text = renderTemplate(tpl, ctx, header ? { kind: 'none', decimals: 0, currency: '' } : cols[i].format);
     // a row rule's font (and bold/italic) on this row
-    const probe: ReportElement = applyRowStyle({ ...table, kind: 'text', w: widths[i], style: tableCellStyle(table, header) }, rowStyle);
+    // h = the row's height: text that fits it does not grow the row
+    const probe: ReportElement = applyRowStyle({ ...table, kind: 'text', w: widths[i], h: base, style: tableCellStyle(table, header) }, rowStyle);
     h = Math.max(h, measureTextHeight(text, probe));
   });
   return h;
@@ -108,7 +110,7 @@ function compare(a: unknown, b: unknown): number {
   if (a == null) return -1;
   if (b == null) return 1;
   if (typeof a === 'number' && typeof b === 'number') return a - b;
-  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+  return compareNaturalBase(String(a), String(b));
 }
 
 function sortRows(r: ReportDefinition, rows: Row[]): Row[] {
@@ -117,9 +119,14 @@ function sortRows(r: ReportDefinition, rows: Row[]): Row[] {
     ...r.sort.filter((s) => s.field).map((s) => ({ field: s.field, dir: s.direction })),
   ];
   if (!keys.length) return rows;
+  // read each row's sort values once, not on every comparison
+  const vals = new Map<Row, unknown[]>(rows.map((row) => [row, keys.map((k) => getPath(row, k.field))]));
   return [...rows].sort((a, b) => {
-    for (const k of keys) {
-      const c = compare(getPath(a, k.field), getPath(b, k.field));
+    const va = vals.get(a)!;
+    const vb = vals.get(b)!;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const c = compare(va[i], vb[i]);
       if (c) return k.dir === 'desc' ? -c : c;
     }
     return 0;
@@ -167,18 +174,47 @@ export function paginate(report: ReportDefinition, inputRows: Row[], params: Par
     contentStart = y;
   };
 
+  // Group headers printed "in details" wait here and go beside the next detail row (nested ones beside the same row).
+  const inline: { band: Band; ctx: BandContext; height: number; items: PlacedElement[] }[] = [];
+  const hasTable = (b: Band) => b.elements.some((e) => (e.kind === 'table' && e.table) || (e.kind === 'crosstab' && e.crosstab));
+
+  /** Nothing to sit beside: print the waiting headers stacked, as if "above". */
+  function flushInline() {
+    for (const p of inline) {
+      if (y + p.height > bodyBottom && y > contentStart) startPage();
+      cur.bands.push({ band: p.band, top: y, ctx: p.ctx, height: p.height, items: p.items });
+      y += p.height;
+    }
+    inline.length = 0;
+  }
+
   /** Places a band; `canBreak` = may move to a new page when it doesn't fit. */
   function placeFlow(band: Band, ctx: BandContext, canBreak: boolean, keepWith = 0, pageRow?: Row) {
     if (band.height <= 0) return;
     const table = band.elements.find((e) => (e.kind === 'table' && e.table) || (e.kind === 'crosstab' && e.crosstab));
+    const pairs = inline.length > 0 && !table && (band.type === 'detail' || band.type === 'groupHeader');
+    if (!pairs) flushInline();
     if (table) return placeTable(band, table, ctx, canBreak);
     // a Detail row whose row rule changes the font is measured with that font, so it grows to fit
     const fontRules = band.type === 'detail' && !!report.rowRules?.some((r) => r.action === 'style' && changesFont(r));
     const layout = layoutBand(band, ctx, true, fontRules ? rowStyleFor(report, measureCtx(ctx)) : undefined);
-    if (canBreak && y + layout.height + keepWith > bodyBottom && y > contentStart) startPage();
-    cur.bands.push({ band, top: y, ctx, ...layout });
-    y += layout.height;
+    const need = pairs ? Math.max(layout.height, ...inline.map((p) => p.height)) : layout.height;
+    if (canBreak && y + need + keepWith > bodyBottom && y > contentStart) startPage();
+    cur.bands.push({ band, top: y, ctx, items: layout.items, height: need });
+    if (pairs) {
+      // the headers are drawn after the row, so a row-rule background does not cover them
+      for (const p of inline) cur.bands.push({ band: p.band, top: y, ctx: p.ctx, height: p.height, items: p.items });
+      inline.length = 0;
+    }
+    y += need;
     if (pageRow) cur.rows.push(pageRow);
+  }
+
+  /** A group header "in details" waits and is placed beside the next detail row. */
+  function holdInline(band: Band | undefined, ctx: BandContext) {
+    if (!band || band.height <= 0) return;
+    if (hasTable(band)) return place(band, ctx); // a table can't sit beside a row: print it above as usual
+    inline.push({ band, ctx, ...layoutBand(band, ctx, true) });
   }
 
   const place = (band: Band | undefined, ctx: BandContext, keepWith = 0, pageRow?: Row) => {
@@ -276,10 +312,10 @@ export function paginate(report: ReportDefinition, inputRows: Row[], params: Par
           cur.bands.push({ band, top: y, height: tail, ctx, items: belowEls.map((el) => ({ el, top: el.y - tableBottom, height: el.h })) });
           y += tail;
         }
-        cur.rows.push(...data);
+        for (const row of data) cur.rows.push(row); // not push(...data): a big table would overflow the stack
         return;
       }
-      cur.rows.push(...data.slice(start, i));
+      for (let k = start; k < i; k++) cur.rows.push(data[k]);
       startPage();
       first = false;
     }
@@ -307,8 +343,11 @@ export function paginate(report: ReportDefinition, inputRows: Row[], params: Par
       parts[parts.length - 1].push(row);
     }
     for (const part of parts) {
-      place(visible('groupHeader', g.id), { ...base, row: part[0], rows: part, rowNumber }, detail?.height ?? 0);
+      const headerCtx = { ...base, row: part[0], rows: part, rowNumber };
+      if (g.headerPosition === 'inline') holdInline(visible('groupHeader', g.id), headerCtx);
+      else place(visible('groupHeader', g.id), headerCtx, detail?.height ?? 0);
       emit(level + 1, part);
+      flushInline(); // every row of the group was hidden: the header still prints
       place(visible('groupFooter', g.id), { ...base, row: part[part.length - 1], rows: part, rowNumber });
     }
   };

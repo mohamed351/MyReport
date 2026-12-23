@@ -12,7 +12,19 @@ public interface IAiProvider
 {
     /// <summary>Sends one request (system prompt + one user message) and streams the reply's text to <paramref name="onText"/>.</summary>
     Task<AiReply> CompleteAsync(string system, string user, Action<string> onText, CancellationToken ct);
+    /// <summary>The same with files the model looks at (pictures, PDFs), sent before the user's text.</summary>
+    Task<AiReply> CompleteAsync(string system, string user, IReadOnlyList<AiAttachment> files, Action<string> onText, CancellationToken ct);
     Task<List<string>> ListModelsAsync(CancellationToken ct);
+}
+
+/// <summary>A file sent with a request: a picture (PNG, JPEG, GIF, WebP) or a PDF.</summary>
+/// <param name="Width">Pixels of a picture (0 when unknown, and for PDFs).</param>
+/// <param name="PageWidth">For a PDF: the first page's size in report pixels (96 per inch), 0 when unknown.</param>
+public sealed record AiAttachment(string Name, string MediaType, byte[] Data, int Width = 0, int Height = 0, int Pages = 1, double PageWidth = 0, double PageHeight = 0)
+{
+    public bool IsPdf => MediaType == "application/pdf";
+    public string Base64 => Convert.ToBase64String(Data);
+    public string DataUrl => $"data:{MediaType};base64,{Base64}";
 }
 
 /// <param name="Refused">The model declined the request (Claude's "refusal" stop reason).</param>
@@ -58,14 +70,30 @@ public sealed class ClaudeProvider(string key, string model, string effort) : IA
         _ => null,
     };
 
-    public async Task<AiReply> CompleteAsync(string system, string user, Action<string> onText, CancellationToken ct)
+    public Task<AiReply> CompleteAsync(string system, string user, Action<string> onText, CancellationToken ct) =>
+        CompleteAsync(system, user, [], onText, ct);
+
+    /// <summary>Pictures go as image blocks, PDFs as document blocks (Claude reads both the text and the look of each page).</summary>
+    private static BetaMessageContentParam UserContent(string user, IReadOnlyList<AiAttachment> files)
+    {
+        if (files.Count == 0) return user;
+        var blocks = new List<BetaContentBlockParam>();
+        foreach (var f in files)
+            blocks.Add(f.IsPdf
+                ? new BetaRequestDocumentBlock { Source = new BetaBase64PdfSource { Data = f.Base64 }, Title = f.Name }
+                : new BetaImageBlockParam { Source = new BetaBase64ImageSource { Data = f.Base64, MediaType = f.MediaType } });
+        blocks.Add(new BetaTextBlockParam { Text = user });
+        return blocks;
+    }
+
+    public async Task<AiReply> CompleteAsync(string system, string user, IReadOnlyList<AiAttachment> files, Action<string> onText, CancellationToken ct)
     {
         var client = Client();
         var fallback = HasServerFallback(model);
         var effortValue = model.StartsWith("claude-haiku-4", StringComparison.Ordinal) ? null : ParseEffort(effort);
         // the long, fixed instructions are cached: later requests read them at a tenth of the price
         var systemBlocks = new List<BetaTextBlockParam> { new() { Text = system, CacheControl = new BetaCacheControlEphemeral() } };
-        List<BetaMessageParam> messages = [new BetaUserMessageParam { Content = user }];
+        List<BetaMessageParam> messages = [new BetaUserMessageParam { Content = UserContent(user, files) }];
         var output = effortValue is { } level ? new BetaOutputConfig { Effort = level } : new BetaOutputConfig();
         // with a fallback, a declined request is re-served by Anthropic's recommended fallback model inside the same call
         var p = fallback
@@ -116,7 +144,23 @@ public sealed class OpenRouterProvider(string key, string model) : IAiProvider
         return req;
     }
 
-    public async Task<AiReply> CompleteAsync(string system, string user, Action<string> onText, CancellationToken ct)
+    public Task<AiReply> CompleteAsync(string system, string user, Action<string> onText, CancellationToken ct) =>
+        CompleteAsync(system, user, [], onText, ct);
+
+    /// <summary>OpenAI-style parts: pictures as image_url data URLs, PDFs as file parts (OpenRouter parses them for any model).</summary>
+    private static JsonNode UserContent(string user, IReadOnlyList<AiAttachment> files)
+    {
+        if (files.Count == 0) return JsonValue.Create(user);
+        var parts = new JsonArray();
+        foreach (var f in files)
+            parts.Add(f.IsPdf
+                ? new JsonObject { ["type"] = "file", ["file"] = new JsonObject { ["filename"] = f.Name, ["file_data"] = f.DataUrl } }
+                : new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = f.DataUrl } });
+        parts.Add(new JsonObject { ["type"] = "text", ["text"] = user });
+        return parts;
+    }
+
+    public async Task<AiReply> CompleteAsync(string system, string user, IReadOnlyList<AiAttachment> files, Action<string> onText, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("Add your OpenRouter API key in the AI settings (openrouter.ai › Keys).");
         if (string.IsNullOrWhiteSpace(model)) throw new InvalidOperationException("Choose an OpenRouter model in the AI settings.");
@@ -128,7 +172,7 @@ public sealed class OpenRouterProvider(string key, string model) : IAiProvider
             ["messages"] = new JsonArray
             {
                 new JsonObject { ["role"] = "system", ["content"] = system },
-                new JsonObject { ["role"] = "user", ["content"] = user },
+                new JsonObject { ["role"] = "user", ["content"] = UserContent(user, files) },
             },
         };
         using var req = Request(HttpMethod.Post, "chat/completions", body.ToJsonString());
@@ -166,6 +210,21 @@ public sealed class OpenRouterProvider(string key, string model) : IAiProvider
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException(ErrorText(json, res));
         var data = JsonNode.Parse(json)?["data"]?.AsArray() ?? [];
         return data.Select(m => m?["id"]?.GetValue<string>()).OfType<string>().OrderBy(id => id, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>What the model accepts as input ("text", "image", "file"…) from OpenRouter's model list; null when unknown.</summary>
+    public async Task<List<string>?> InputModalitiesAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var req = Request(HttpMethod.Get, "models");
+            using var res = await Http.SendAsync(req, ct);
+            if (!res.IsSuccessStatusCode) return null;
+            var data = JsonNode.Parse(await res.Content.ReadAsStringAsync(ct))?["data"]?.AsArray() ?? [];
+            var m = data.FirstOrDefault(n => n?["id"]?.GetValue<string>() == model);
+            return m?["architecture"]?["input_modalities"]?.AsArray().Select(x => x?.GetValue<string>()).OfType<string>().ToList();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException or TaskCanceledException) { return null; }
     }
 
     private static string ErrorText(string body, HttpResponseMessage res)

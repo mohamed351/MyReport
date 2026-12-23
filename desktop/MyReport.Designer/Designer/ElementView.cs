@@ -18,6 +18,7 @@ public sealed class ElementView : CustomTypeDescriptor
         ["barcode"] = ["Text", "Barcode", "Style"],
         ["qrcode"] = ["Text", "Qr"],
         ["crosstab"] = ["Crosstab", "Style"],
+        ["map"] = ["Map", "Style", "Dash"],
     };
     private static readonly string[] Common = ["Kind", "X", "Y", "W", "H", "VisibleWhen"];
 

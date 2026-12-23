@@ -20,7 +20,7 @@ public static class Defaults
         ["detail"] = "Detail", ["groupFooter"] = "Group Footer", ["pageFooter"] = "Page Footer", ["reportFooter"] = "Report Footer",
     };
 
-    public static readonly string[] Kinds = ["text", "field", "line", "rect", "image", "table", "chart", "barcode", "qrcode", "crosstab"];
+    public static readonly string[] Kinds = ["text", "field", "line", "rect", "image", "table", "chart", "barcode", "qrcode", "crosstab", "map"];
 
     public static double ContentWidth(PageSettings p) => p.Width - p.MarginLeft - p.MarginRight;
 
@@ -29,7 +29,7 @@ public static class Defaults
         var (w, h) = kind switch
         {
             "line" => (200d, 4d), "rect" => (120, 60), "image" => (80, 80), "table" => (400, 46), "chart" => (360, 220),
-            "barcode" => (200, 70), "qrcode" => (100, 100), "crosstab" => (480, 120), _ => (120, 20),
+            "barcode" => (200, 70), "qrcode" => (100, 100), "crosstab" => (480, 120), "map" => (360, 240), _ => (120, 20),
         };
         var el = new ReportElement
         {
@@ -102,9 +102,25 @@ public static class Defaults
                 el.Crosstab = new CrossTabSpec { RowField = row, ColumnField = col, ValueField = val, Aggregate = val != "" ? "sum" : "count" };
                 break;
             }
+            case "map":
+            {
+                el.W = Math.Min(contentWidth - x, 420);
+                el.H = 260;
+                el.Style.FontSize = 11;
+                el.Style.BorderWidth = 1;
+                el.Style.BorderColor = "#c9d1dd";
+                var lat = MapField(fields, "^(lat|latitude|.*_lat|.*latitude)$");
+                var lng = MapField(fields, "^(lng|lon|long|longitude|.*_lng|.*_lon|.*longitude)$");
+                var label = FirstOf(fields, "string");
+                el.Map = new MapSpec { LatField = lat, LngField = lng, Label = label != "" ? $"{{{FieldRef(label)}}}" : "" };
+                break;
+            }
         }
         return el;
     }
+
+    private static string MapField(IReadOnlyList<FieldInfo> f, string pattern) =>
+        f.FirstOrDefault(x => System.Text.RegularExpressions.Regex.IsMatch(x.Name, pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase))?.Name ?? "";
 
     public static TableColumn CreateColumn(string field, string? type = null)
     {

@@ -4,14 +4,14 @@ import { BAND_LABELS, FOOTER_TYPES, contentWidth, createElement, createTable, de
 import { BG_OBJECT_FIT, backgroundBox, resolveImage } from '../../engine/images';
 import { SafeImagePipe } from './safe-image.pipe';
 import { createColumn } from '../../engine/table';
-import { createBarcode, createChart, createCrosstab, createQr, type FieldRef } from '../../model/factories';
+import { createBarcode, createChart, createCrosstab, createMap, createQr, type FieldRef } from '../../model/factories';
 import { DesignerStore } from '../designer.store';
 import { ElementBoxComponent } from './element-box.component';
 
 export const DRAG_MIME = 'application/x-report-item';
 export type DragPayload =
   | { kind: 'text' | 'line' | 'rect' | 'image' }
-  | { kind: 'table' | 'chart' | 'barcode' | 'qrcode' | 'crosstab'; fields: FieldRef[] }
+  | { kind: 'table' | 'chart' | 'barcode' | 'qrcode' | 'crosstab' | 'map'; fields: FieldRef[] }
   | { kind: 'field'; field: string; type?: string; template?: string };
 
 const BAND_TITLE_H = 20;
@@ -24,6 +24,7 @@ export function elementFromPayload(p: DragPayload, band: Band, x: number, y: num
   if (p.kind === 'crosstab') return createCrosstab(x, y, Math.max(200, width - x), p.fields);
   if (p.kind === 'barcode') return createBarcode(x, y, p.fields);
   if (p.kind === 'qrcode') return createQr(x, y, p.fields);
+  if (p.kind === 'map') return createMap(x, y, Math.max(200, width - x), p.fields);
   if (p.kind !== 'field') return createElement(p.kind, x, y);
   if (p.template) return createElement('field', x, y, { text: p.template });
   const numeric = p.type === 'number';

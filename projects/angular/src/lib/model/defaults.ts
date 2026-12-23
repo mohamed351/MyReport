@@ -17,6 +17,7 @@ export const uid = (prefix = 'id') =>
 
 export const PAGE_SIZES: Record<string, { width: number; height: number }> = {
   A4: { width: 794, height: 1123 },
+  A3: { width: 1123, height: 1587 },
   A5: { width: 559, height: 794 },
   Letter: { width: 816, height: 1056 },
   Legal: { width: 816, height: 1344 },
@@ -73,6 +74,7 @@ export function createElement(
     barcode: [200, 70],
     qrcode: [100, 100],
     crosstab: [480, 120],
+    map: [360, 240],
   };
   const text: Record<ElementKind, string> = {
     text: 'Label',
@@ -85,6 +87,7 @@ export function createElement(
     barcode: '{OrderID}',
     qrcode: 'https://example.com/{OrderID}',
     crosstab: '',
+    map: '',
   };
   const { style, format, ...rest } = overrides;
   return {
@@ -134,7 +137,7 @@ export const emptyDataSource = (): DataSourceDef => ({
   orderby: '',
   expand: '',
   top: null,
-  maxRows: 5000,
+  maxRows: 100_000,
   query: '',
   queryParams: '',
 });

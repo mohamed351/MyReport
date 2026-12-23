@@ -4,10 +4,10 @@ import { formatValue, type Row } from './expressions';
 
 /** SVG drawing primitives (coordinates in element pixels). */
 export type Prim =
-  | { t: 'path'; d: string; fill: string; stroke?: string; sw?: number; opacity?: number; title?: string }
+  | { t: 'path'; d: string; fill: string; stroke?: string; sw?: number; opacity?: number; title?: string; cat?: string }
   | { t: 'line'; x1: number; y1: number; x2: number; y2: number; stroke: string; sw: number }
   | { t: 'poly'; points: string; stroke: string; sw: number }
-  | { t: 'circle'; cx: number; cy: number; r: number; fill: string; stroke: string; sw: number; title?: string }
+  | { t: 'circle'; cx: number; cy: number; r: number; fill: string; stroke: string; sw: number; title?: string; cat?: string }
   | { t: 'text'; x: number; y: number; text: string; anchor: 'start' | 'middle' | 'end'; size: number; weight: number; fill: string };
 
 const GRID = '#e4e4e0';
@@ -135,7 +135,7 @@ export function layoutChart(spec: ChartSpec, rows: Row[], w: number, h: number, 
         const b = xOf(v);
         const x = Math.min(a, b);
         const bw = Math.abs(b - a);
-        if (bw > 0) P.push({ t: 'path', d: bar(x, y, bw, barH, v >= 0 ? 'right' : 'left'), fill: s.color, title: title(cat, s, v) });
+        if (bw > 0) P.push({ t: 'path', d: bar(x, y, bw, barH, v >= 0 ? 'right' : 'left'), fill: s.color, title: title(cat, s, v), cat });
         if (spec.showValues && sCount === 1 && barH >= fs * 0.8) text(Math.max(a, b) + 4, y + barH / 2 + fs * 0.35, fmt(v), 'start', fs, 400, textColor);
       });
     });
@@ -177,7 +177,7 @@ export function layoutChart(spec: ChartSpec, rows: Row[], w: number, h: number, 
         const b = yOf(v);
         const y = Math.min(a, b);
         const bh = Math.abs(a - b);
-        if (bh > 0) P.push({ t: 'path', d: bar(x, y, barW, bh, v >= 0 ? 'top' : 'bottom'), fill: s.color, title: title(cat, s, v) });
+        if (bh > 0) P.push({ t: 'path', d: bar(x, y, barW, bh, v >= 0 ? 'top' : 'bottom'), fill: s.color, title: title(cat, s, v), cat });
         const label = fmt(v);
         if (spec.showValues && sCount === 1 && label.length * cw <= band + 4) text(x + barW / 2, Math.min(a, b) - 4, label, 'middle', fs, 400, textColor);
       });
@@ -194,7 +194,7 @@ export function layoutChart(spec: ChartSpec, rows: Row[], w: number, h: number, 
       const markers = n <= 40;
       pts.forEach(([x, y], i) => {
         // Small markers carry the hover tooltip; a 2px surface ring separates them from the line.
-        P.push({ t: 'circle', cx: x, cy: y, r: markers ? 3.5 : 0.01, fill: s.color, stroke: SURFACE_GAP, sw: markers ? 1.5 : 0, title: title(data.categories[i], s, s.values[i]) });
+        P.push({ t: 'circle', cx: x, cy: y, r: markers ? 3.5 : 0.01, fill: s.color, stroke: SURFACE_GAP, sw: markers ? 1.5 : 0, title: title(data.categories[i], s, s.values[i]), cat: data.categories[i] });
       });
       if (spec.showValues && sCount === 1 && n <= 15) pts.forEach(([x, y], i) => text(x, y - 7, fmt(s.values[i]), 'middle', fs, 400, textColor));
     });
@@ -245,7 +245,7 @@ function layoutPie(
         : `M${cx},${cy}L${pt(a0, r)}A${r},${r} 0 ${large} 1 ${pt(a1, r)}Z`;
     }
     // 2px surface-colored stroke separates neighbouring slices.
-    P.push({ t: 'path', d, fill: sliceColor(cat, i), stroke: SURFACE_GAP, sw: 2, title });
+    P.push({ t: 'path', d, fill: sliceColor(cat, i), stroke: SURFACE_GAP, sw: 2, title, cat: cat === 'Other' ? undefined : cat });
     if (spec.showValues && sweep > 0.35) {
       const mid = (a0 + a1) / 2;
       const lr = ir ? (r + ir) / 2 : r * 0.62;

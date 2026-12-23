@@ -3,16 +3,22 @@ import { defaultBackground, defaultWatermark } from '../../model/defaults';
 import { contextFor, paginate, type PlacedElement } from '../../engine/renderer';
 import { evaluate, getPath, renderTemplate, truthy, type EvalContext, type Row } from '../../engine/expressions';
 import { resolveImage } from '../../engine/images';
+import { mapPoints, type MapPoint } from '../../engine/map';
+import { localizeReport } from '../../engine/localization';
 import type { TableRenderData } from '../../engine/table';
 import type { ParamValues } from '../../engine/parameters';
 import { applyRowStyle, hasRowRules, rowBackground, rowRadius, rowStyleFor } from '../../engine/rowRules';
 import type { RowRule } from '../../model/types';
+import { qrContentMode } from '../../engine/qrContents';
+import { REPORT_URL_KEY } from '../../engine/expressions';
 
 export interface ViewItem {
   /** Unique within the document: page:band:element. Used for find highlights. */
   key: string;
   el: ReportElement;
   rows?: Row[];
+  /** Maps: the evaluated markers. */
+  mapPoints?: MapPoint[];
   top: number;
   height: number;
   content: string;
@@ -101,10 +107,11 @@ function evaluateItem(
   ctx: EvalContext,
   lastValue: Map<string, string>,
   rowStyle: RowRule | undefined,
+  detail = false,
 ): ViewItem {
   let el: ReportElement = applyRowStyle(it.el, rowStyle);
   // Images: a URL, a file, base64 text or bytes from the data (a database image column), turned into something <img> shows.
-  let content = ['line', 'rect', 'table', 'chart'].includes(el.kind) ? '' : el.kind === 'image' ? resolveImage(el.text, ctx) : renderTemplate(el.text, ctx, el.format);
+  let content = ['line', 'rect', 'table', 'chart', 'map'].includes(el.kind) ? '' : el.kind === 'image' ? resolveImage(el.text, ctx) : renderTemplate(el.text, ctx, el.format);
 
   const opts = el.fieldOptions;
   if (opts && (el.kind === 'text' || el.kind === 'field')) {
@@ -131,11 +138,14 @@ function evaluateItem(
       : td
         ? [...(td.header ?? []), ...td.rows.flatMap((r) => r.cells), ...(td.footer ?? [])].join(' ')
         : el.chart?.title ?? content;
-  return { key, el, rows: el.kind === 'chart' ? ctx.rows : undefined, top: it.top, height: it.height, content, tableData: td, text };
+  // Maps: a map in Detail shows its row; elsewhere the rows of the band's scope.
+  const points = el.kind === 'map' && el.map ? mapPoints(el.map, detail && ctx.row ? [ctx.row] : ctx.rows, ctx) : undefined;
+  return { key, el, rows: el.kind === 'chart' ? ctx.rows : undefined, mapPoints: points, top: it.top, height: it.height, content, tableData: td, text };
 }
 
 /** Lays out and evaluates the whole report into ready-to-draw pages, plus group bookmarks. */
-export function buildDocument(report: ReportDefinition, rows: Row[], params: ParamValues, root: unknown): ViewDocument {
+export function buildDocument(report: ReportDefinition, rows: Row[], params: ParamValues, root: unknown, serverQr?: Record<string, string>): ViewDocument {
+  report = localizeReport(report, params); // the language chosen by @Language: translated texts, mirrored for right to left
   const layout = paginate(report, rows, params, root);
   const wm = { ...defaultWatermark(), ...report.watermark };
   const bg = { ...defaultBackground(), ...report.background };
@@ -158,7 +168,7 @@ export function buildDocument(report: ReportDefinition, rows: Row[], params: Par
           backgroundRadius: rowRadius(rowStyle) || undefined,
           items: pb.items
             .filter((it) => holds(it.el.visibleWhen, ctx))
-            .map((it) => evaluateItem(report, `${pg.index}:${bi}:${it.el.id}`, it, ctx, lastValue, rowStyle)),
+            .map((it) => evaluateItem(report, `${pg.index}:${bi}:${it.el.id}`, it, ctx, lastValue, rowStyle, pb.band.type === 'detail')),
         };
       }),
     };
@@ -180,6 +190,8 @@ export function buildDocument(report: ReportDefinition, rows: Row[], params: Par
     }
   }
 
+  fillQrContents(pages, params, serverQr);
+
   const ctx: EvalContext = { row: undefined, rows: [], allRows: [], pageRows: [], rowNumber: 0, pageNumber: 1, totalPages: 1, reportName: report.name, params, root };
   return {
     pages,
@@ -189,4 +201,24 @@ export function buildDocument(report: ReportDefinition, rows: Row[], params: Par
     backgroundImage: resolveImage(bg.image, ctx),
     watermarkImage: resolveImage(wm.image, ctx),
   };
+}
+
+/**
+ * QR codes whose content is not their text: link = the server's {ReportUrl}; data = the render link the report server
+ * made (payload "qr", by element id; it is signed with the server's key, which the browser must not have).
+ * "!message" when it can't be made here.
+ */
+function fillQrContents(pages: ViewPage[], params: ParamValues, serverQr?: Record<string, string>): void {
+  for (const pg of pages)
+    for (const b of pg.bands)
+      b.items = b.items.map((it) => {
+        const mode = it.el.kind === 'qrcode' ? qrContentMode(it.el) : 'text';
+        if (mode === 'text') return it;
+        const url = params[REPORT_URL_KEY];
+        const content =
+          mode === 'link'
+            ? typeof url === 'string' && url ? url : '!The link is made by the report server (MyReport.AspNetCore): run the report there'
+            : serverQr?.[it.el.id] ?? '!The data link is made by the report server or the desktop designer (it is signed with their key)';
+        return { ...it, content, text: content.startsWith('!') ? '' : content };
+      });
 }

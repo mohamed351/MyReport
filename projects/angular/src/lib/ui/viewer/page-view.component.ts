@@ -40,6 +40,7 @@ import type { ViewPage } from './render';
               [content]="it.content"
               [tableData]="it.tableData"
               [rows]="it.rows"
+              [mapPoints]="it.mapPoints"
               [attr.data-key]="it.key"
               [class.find-hit]="highlights().has(it.key)"
               [class.find-active]="active() === it.key"

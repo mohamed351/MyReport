@@ -81,10 +81,17 @@ type PageKey = Exclude<keyof PageSettings, 'continuous'>;
         <div class="group-row">
           <span class="muted">{{ i + 1 }}.</span>
           <input list="field-names" placeholder="Field name" [ngModel]="g.field" (ngModelChange)="setGroupField(g.id, $event)" />
+          <select title="Where the group header prints" [ngModel]="g.headerPosition ?? 'above'" (ngModelChange)="setGroupPosition(g.id, $event)">
+            <option value="above">Header above details</option>
+            <option value="inline">Header in details (beside first row)</option>
+          </select>
           <button class="small danger" title="Remove group" (click)="deleteGroup(g.id)">✕</button>
         </div>
       }
       <button (click)="addGroup()">+ Add group</button>
+      @if (hasInlineGroup()) {
+        <p class="hint">"In details": the group header prints on the same line as the group's first row. Put its fields on the left and the Detail fields to the right of them, so they don't overlap.</p>
+      }
     </section>
 
     <section>
@@ -180,6 +187,17 @@ export class ReportPropsComponent {
       const g = r.groups.find((x) => x.id === gid);
       if (g) g.field = v;
     });
+  }
+
+  protected setGroupPosition(gid: string, v: 'above' | 'inline'): void {
+    this.store.update((r) => {
+      const g = r.groups.find((x) => x.id === gid);
+      if (g) g.headerPosition = v === 'inline' ? 'inline' : undefined;
+    });
+  }
+
+  protected hasInlineGroup(): boolean {
+    return this.report().groups.some((g) => g.headerPosition === 'inline');
   }
 
   protected deleteGroup(gid: string): void {

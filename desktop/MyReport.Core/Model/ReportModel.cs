@@ -45,6 +45,9 @@ public sealed class ElementStyle : JsonObject
     [Description("Rounded corners: the corner radius in pixels (used when the border is on all sides, and for the fill).")]
     public double? Radius { get; set; }
     public double Padding { get; set; } = 2;
+    [Description("See-through: 1 (or empty) = solid, 0.5 = half transparent, so what lies behind shows. Colors can also carry their own alpha, e.g. #1f3a6880.")]
+    public double? Opacity { get; set; }
+    [JsonIgnore, Browsable(false)] public float Alpha => (float)Math.Clamp(Opacity ?? 1, 0, 1);
     public override string ToString() => $"{FontFamily.Split(',')[0].Trim()} {FontSize}{(Bold ? " bold" : "")}";
     public ElementStyle Copy() => (ElementStyle)MemberwiseClone();
 }
@@ -142,12 +145,40 @@ public sealed class ChartSpec : JsonObject
     [Editor(Ed.StringList, Ed.Base), Description("One series per value field (pie and doughnut use the first).")] public List<string> ValueFields { get; set; } = new();
     [TypeConverter(typeof(AggregateConverter))] public string Aggregate { get; set; } = "sum";
     [TypeConverter(typeof(ChartSortConverter))] public string Sort { get; set; } = "none";
+    [TypeConverter(typeof(DateGroupConverter)), Description("When the category is a date: one bar or point per day, month, quarter or year (in time order). none = each value.")]
+    public string? DateGroup { get; set; }
     public int MaxCategories { get; set; } = 12;
     public bool ShowLegend { get; set; } = true;
     public bool ShowValues { get; set; }
     public bool ShowGrid { get; set; } = true;
     public FormatSpec ValueFormat { get; set; } = new() { Kind = "number", Decimals = 0 };
     public override string ToString() => Type;
+}
+
+/// <summary>
+/// A street map with one marker per row: latitude and longitude columns, on OpenStreetMap-style tiles
+/// ({z}/{x}/{y} URL). The tiles are fetched when the report is shown or printed (internet needed).
+/// </summary>
+[TypeConverter(typeof(ExpandableObjectConverter))]
+public sealed class MapSpec : JsonObject
+{
+    [TypeConverter(typeof(FieldNameConverter)), Description("The latitude column (-90 to 90), e.g. Lat.")]
+    public string LatField { get; set; } = "";
+    [TypeConverter(typeof(FieldNameConverter)), Description("The longitude column (-180 to 180), e.g. Lng.")]
+    public string LngField { get; set; } = "";
+    [Editor(Ed.Expression, Ed.Base), Description("Text beside each marker, e.g. {City} (empty = no labels).")]
+    public string Label { get; set; } = "";
+    [Editor(Ed.Color, Ed.Base)] public string MarkerColor { get; set; } = "#e34948";
+    [Description("Marker diameter in pixels.")] public double MarkerSize { get; set; } = 12;
+    [Description("Tile server: a URL with {z}, {x} and {y} (and optionally {s} for a, b, c). Default: OpenStreetMap.")]
+    public string TileUrl { get; set; } = MyReport.Engine.Maps.DefaultTileUrl;
+    [Description("The tile provider's credit, shown in the corner (required by OpenStreetMap).")]
+    public string Attribution { get; set; } = MyReport.Engine.Maps.DefaultAttribution;
+    [Description("0 = zoom to fit all markers; 1 (world) to 19 (street) = a fixed zoom centred on the markers.")]
+    public int Zoom { get; set; }
+    [Description("The closest zoom when fitting (a single marker would otherwise zoom to the street).")]
+    public int MaxZoom { get; set; } = 15;
+    public override string ToString() => LatField != "" ? $"{LatField}, {LngField}" : "(no fields)";
 }
 
 [TypeConverter(typeof(ExpandableObjectConverter))]
@@ -162,6 +193,22 @@ public sealed class BarcodeSpec : JsonObject
 [TypeConverter(typeof(ExpandableObjectConverter))]
 public sealed class QrSpec : JsonObject
 {
+    /// <summary>What the code holds: text (the template), link or data. Null = text.</summary>
+    [TypeConverter(typeof(QrContentConverter)), Description(
+        "text: the element's text (a template). " +
+        "link: a signed link to this document's PDF on the report server (any phone camera opens it). " +
+        "data: a link to the render server that carries the document's data itself (parameters and rows, compressed and " +
+        "signed): any phone camera opens it, the render server draws the document from that data and gives its PDF. " +
+        "Set Server (and Report) for it.")]
+    public string? Content { get; set; }
+
+    /// <summary>Content "data": the render server's address, e.g. https://render.example.com/r. Empty = the app's default.</summary>
+    [Description("Content data: the render server's address, e.g. https://render.example.com/r. Empty: the default set in the app (report server option RenderServerUrl, or the desktop designer's Tools › Render server).")]
+    public string? Server { get; set; }
+
+    /// <summary>Content "data": the report's name on the render server. Empty = the report's name.</summary>
+    [Description("Content data: the report's name on the render server, e.g. Invoice (its file Invoice.report.json there). Empty: the report's name.")]
+    public string? Report { get; set; }
     [TypeConverter(typeof(EccConverter))] public string ErrorCorrection { get; set; } = "M";
     [Editor(Ed.Color, Ed.Base)] public string Color { get; set; } = "#000000";
     public override string ToString() => "Level " + ErrorCorrection;
@@ -207,6 +254,7 @@ public sealed class ReportElement : JsonObject
     [Category("Element")] public BarcodeSpec? Barcode { get; set; }
     [Category("Element")] public QrSpec? Qr { get; set; }
     [Category("Element")] public CrossTabSpec? Crosstab { get; set; }
+    [Category("Element")] public MapSpec? Map { get; set; }
     [Category("Behavior"), Editor(Ed.Expression, Ed.Base), Description("Hidden when this is false, e.g. Amount > 100")]
     public string? VisibleWhen { get; set; }
     [Category("Behavior")] public FieldOptions? FieldOptions { get; set; }
@@ -234,7 +282,11 @@ public sealed class Group : JsonObject
     [Browsable(false)] public string Id { get; set; } = Defaults.Uid("grp");
     [TypeConverter(typeof(FieldNameConverter))] public string Field { get; set; } = "";
     [TypeConverter(typeof(DirectionConverter))] public string Direction { get; set; } = "asc";
-    public override string ToString() => $"{Field} {Direction}";
+    [TypeConverter(typeof(HeaderPositionConverter)),
+     Description("above (default): the group header prints on its own line above the details. inline: it prints beside the group's first detail row, on the same line.")]
+    public string? HeaderPosition { get; set; }
+    [JsonIgnore, Browsable(false)] public bool Inline => HeaderPosition == "inline";
+    public override string ToString() => $"{Field} {Direction}{(Inline ? " (in details)" : "")}";
 }
 
 public sealed class SortSpec : JsonObject
@@ -254,7 +306,53 @@ public sealed class PageSettings : JsonObject
     public double MarginLeft { get; set; } = 38;
     public double MarginRight { get; set; } = 38;
     [Description("Receipt roll: one page as long as its content, no page breaks.")] public bool? Continuous { get; set; }
-    public override string ToString() => $"{Width} × {Height}";
+
+    /// <summary>Named paper sizes, portrait, in px at 96 DPI (same list as the web designer).</summary>
+    public static readonly (string Name, double W, double H)[] Sizes =
+    [
+        ("A4", 794, 1123), ("A3", 1123, 1587), ("A5", 559, 794), ("Letter", 816, 1056), ("Legal", 816, 1344),
+        ("Receipt 80mm", 302, 1123), ("Receipt 58mm", 219, 1123),
+    ];
+
+    [JsonIgnore, TypeConverter(typeof(OrientationConverter)), Description("Portrait or landscape: swaps width and height.")]
+    public string Orientation
+    {
+        get => Width > Height ? "landscape" : "portrait";
+        set
+        {
+            if ((value == "landscape") != (Width > Height)) (Width, Height) = (Height, Width);
+        }
+    }
+
+    [JsonIgnore, TypeConverter(typeof(PaperSizeConverter)), Description("A named paper size; keeps the orientation.")]
+    public string PaperSize
+    {
+        get
+        {
+            var (w, h) = Width > Height ? (Height, Width) : (Width, Height);
+            foreach (var s in Sizes)
+                if (Math.Abs(s.W - w) < 1 && Math.Abs(s.H - h) < 1) return s.Name;
+            return "Custom";
+        }
+        set
+        {
+            var s = Sizes.FirstOrDefault(x => x.Name == value);
+            if (s.Name == null) return;
+            var receipt = s.Name.StartsWith("Receipt");
+            var land = Width > Height && !receipt;
+            (Width, Height) = land ? (s.H, s.W) : (s.W, s.H);
+            if (receipt)
+            {
+                Continuous = true;
+                MarginLeft = MarginRight = s.Name.Contains("58") ? 6 : 10;
+                MarginTop = 10;
+                MarginBottom = 14;
+            }
+            else Continuous = null;
+        }
+    }
+
+    public override string ToString() => $"{PaperSize} {Orientation} ({Width} × {Height})";
 }
 
 /// <summary>
@@ -276,7 +374,8 @@ public sealed class DataSourceDef : JsonObject
     public string Orderby { get; set; } = "";
     public string Expand { get; set; } = "";
     public int? Top { get; set; }
-    public int MaxRows { get; set; } = 5000;
+    [Description("Most rows read (a safety cap). When the data has more, a warning says so.")]
+    public int MaxRows { get; set; } = 100_000;
     public string? Query { get; set; } = "";
     public string? QueryParams { get; set; } = "";
     // ── desktop: direct database ──
@@ -406,4 +505,31 @@ public sealed class ReportDefinition : JsonObject
     public List<RowRule>? RowRules { get; set; }
     [Category("Page")] public Watermark? Watermark { get; set; }
     [Category("Page")] public PageBackground? Background { get; set; }
+    [Browsable(false), Description("Languages the report prints in and the translations of its texts (Report › Languages and translations).")]
+    public ReportLocalization? Localization { get; set; }
+}
+
+/// <summary>
+/// A report in two, three or more languages. The texts are written in the first (design) language; <see cref="Texts"/>
+/// gives each one in the other languages, keyed by the design text, formulas included:
+/// "Page {PageNumber} of {TotalPages}" → { "ar": "صفحة {PageNumber} من {TotalPages}" }. The report parameter
+/// @Language chooses the language at run time. A right-to-left language mirrors the layout.
+/// </summary>
+public sealed class ReportLocalization : JsonObject
+{
+    public List<ReportLanguage> Languages { get; set; } = new();
+    /// <summary>design text → language code → translation.</summary>
+    public Dictionary<string, Dictionary<string, string>> Texts { get; set; } = new();
+    /// <summary>Mirror the layout (right to left) when the printed language's direction differs from the design language's. Default on.</summary>
+    public bool? MirrorRtl { get; set; }
+}
+
+public sealed class ReportLanguage : JsonObject
+{
+    /// <summary>ISO code: en, ar, fr, ur…</summary>
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Right to left; null = from the code (ar, he, fa, ur…).</summary>
+    public bool? Rtl { get; set; }
+    public override string ToString() => Name != "" ? $"{Name} ({Code})" : Code;
 }

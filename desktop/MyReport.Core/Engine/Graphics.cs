@@ -26,14 +26,26 @@ public static class Charts
 
         var groups = new List<(string Name, List<Row> Rows)>();
         var index = new Dictionary<string, int>();
+        var dateGroup = spec.DateGroup is "day" or "month" or "quarter" or "year" && spec.CategoryField != "" ? spec.DateGroup : null;
+        var bucketOf = new Dictionary<string, DateTime>(); // date buckets: their start, for time order
         foreach (var r in rows)
         {
-            var key = spec.CategoryField != "" ? Expressions.Str(Expressions.GetPath(r, spec.CategoryField) ?? "(blank)") : "All";
+            var value = spec.CategoryField != "" ? Expressions.GetPath(r, spec.CategoryField) : null;
+            string key;
+            if (dateGroup != null && Expressions.ToDate(value) is { } d)
+            {
+                var start = DateBucket(d, dateGroup);
+                key = DateBucketLabel(start, dateGroup);
+                bucketOf[key] = start;
+            }
+            else key = spec.CategoryField != "" ? Expressions.Str(value ?? "(blank)") : "All";
             if (!index.TryGetValue(key, out var i)) { i = groups.Count; index[key] = i; groups.Add((key, [])); }
             groups[i].Rows.Add(r);
         }
         var cats = groups.Select(g => (g.Name, g.Rows, Values: fields.Select(f => Num(Expressions.Aggregate(spec.Aggregate, f, g.Rows))).ToArray())).ToList();
-        if (spec.Sort == "category") cats.Sort((a, b) => Expressions.NaturalCompare(a.Name, b.Name));
+        if (dateGroup != null && spec.Sort is "category" or "none" or "")
+            cats = cats.OrderBy(c => bucketOf.TryGetValue(c.Name, out var t) ? t : DateTime.MaxValue).ToList(); // time order
+        else if (spec.Sort == "category") cats.Sort((a, b) => Expressions.NaturalCompare(a.Name, b.Name));
         else if (spec.Sort == "valueDesc") cats = cats.OrderByDescending(c => c.Values[0]).ToList();
         else if (spec.Sort == "valueAsc") cats = cats.OrderBy(c => c.Values[0]).ToList();
 
@@ -53,6 +65,24 @@ public static class Charts
         if (pie) return new Data(names, [new Series(fields[0] == "" ? "Count" : fields[0], cats.Select(c => c.Values[0]).ToArray(), SeriesColors[0])]);
         return new Data(names, fields.Select((f, i) => new Series(f == "" ? "Count" : f, cats.Select(c => c.Values[i]).ToArray(), SeriesColors[i])).ToArray());
     }
+
+    /// <summary>The start of the day, month, quarter or year a date falls in.</summary>
+    public static DateTime DateBucket(DateTime d, string unit) => unit switch
+    {
+        "year" => new DateTime(d.Year, 1, 1),
+        "quarter" => new DateTime(d.Year, (d.Month - 1) / 3 * 3 + 1, 1),
+        "month" => new DateTime(d.Year, d.Month, 1),
+        _ => d.Date,
+    };
+
+    /// <summary>2026 · Q1 2026 · Jan 2026 · the short date (same labels as engine/chart.ts).</summary>
+    public static string DateBucketLabel(DateTime start, string unit) => unit switch
+    {
+        "year" => start.Year.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        "quarter" => $"Q{(start.Month - 1) / 3 + 1} {start.Year}",
+        "month" => start.ToString("MMM yyyy", System.Globalization.CultureInfo.CurrentCulture),
+        _ => start.ToString("d", System.Globalization.CultureInfo.CurrentCulture),
+    };
 
     public static string SliceColor(string name, int i) => name == "Other" ? OtherColor : SeriesColors[i % SeriesColors.Length];
 
@@ -164,14 +194,23 @@ public static class Barcodes
     public static Result Encode(string symbology, string value) => symbology == "ean13" ? EncodeEan13(value) : EncodeCode128(value);
 }
 
-/// <summary>QR codes (UTF-8, so Arabic text scans correctly).</summary>
+/// <summary>
+/// QR codes: text as UTF-8 (so Arabic text scans correctly). A value starting with "!" is a message shown instead of a code.
+/// </summary>
 public static class QrCodes
 {
     public sealed record Result(bool[,] Modules, int Size, string? Error = null);
 
+    /// <summary>The most bytes one QR code (version 40) holds at each error correction level.</summary>
+    public static int Capacity(string level) => level switch { "L" => 2953, "Q" => 1663, "H" => 1273, _ => 2331 };
+
+    /// <summary>The content options of a QR code element (QrSpec.Content).</summary>
+    public static readonly string[] Contents = ["text", "link", "data"];
+
     public static Result Encode(string value, string level)
     {
         if (value == "") return new(new bool[0, 0], 0, "Empty value");
+        if (value.StartsWith("!", StringComparison.Ordinal)) return new(new bool[0, 0], 0, value[1..]); // a message instead of a code
         try
         {
             var ecc = level switch { "L" => QRCodeGenerator.ECCLevel.L, "Q" => QRCodeGenerator.ECCLevel.Q, "H" => QRCodeGenerator.ECCLevel.H, _ => QRCodeGenerator.ECCLevel.M };
@@ -188,7 +227,7 @@ public static class QrCodes
         }
         catch
         {
-            return new(new bool[0, 0], 0, "Value too long for a QR code");
+            return new(new bool[0, 0], 0, $"Too long for a QR code ({System.Text.Encoding.UTF8.GetByteCount(value):N0} bytes; at most {Capacity(level):N0} at level {level})");
         }
     }
 }
