@@ -193,6 +193,22 @@ public sealed class BarcodeSpec : JsonObject
 [TypeConverter(typeof(ExpandableObjectConverter))]
 public sealed class QrSpec : JsonObject
 {
+    /// <summary>What the code holds: text (the template), link or data. Null = text.</summary>
+    [TypeConverter(typeof(QrContentConverter)), Description(
+        "text: the element's text (a template). " +
+        "link: a signed link to this document's PDF on the report server (any phone camera opens it). " +
+        "data: a link to the render server that carries the document's data itself (parameters and rows, compressed and " +
+        "signed): any phone camera opens it, the render server draws the document from that data and gives its PDF. " +
+        "Set Server (and Report) for it.")]
+    public string? Content { get; set; }
+
+    /// <summary>Content "data": the render server's address, e.g. https://render.example.com/r. Empty = the app's default.</summary>
+    [Description("Content data: the render server's address, e.g. https://render.example.com/r. Empty: the default set in the app (report server option RenderServerUrl, or the desktop designer's Tools › Render server).")]
+    public string? Server { get; set; }
+
+    /// <summary>Content "data": the report's name on the render server. Empty = the report's name.</summary>
+    [Description("Content data: the report's name on the render server, e.g. Invoice (its file Invoice.report.json there). Empty: the report's name.")]
+    public string? Report { get; set; }
     [TypeConverter(typeof(EccConverter))] public string ErrorCorrection { get; set; } = "M";
     [Editor(Ed.Color, Ed.Base)] public string Color { get; set; } = "#000000";
     public override string ToString() => "Level " + ErrorCorrection;
@@ -489,4 +505,31 @@ public sealed class ReportDefinition : JsonObject
     public List<RowRule>? RowRules { get; set; }
     [Category("Page")] public Watermark? Watermark { get; set; }
     [Category("Page")] public PageBackground? Background { get; set; }
+    [Browsable(false), Description("Languages the report prints in and the translations of its texts (Report › Languages and translations).")]
+    public ReportLocalization? Localization { get; set; }
+}
+
+/// <summary>
+/// A report in two, three or more languages. The texts are written in the first (design) language; <see cref="Texts"/>
+/// gives each one in the other languages, keyed by the design text, formulas included:
+/// "Page {PageNumber} of {TotalPages}" → { "ar": "صفحة {PageNumber} من {TotalPages}" }. The report parameter
+/// @Language chooses the language at run time. A right-to-left language mirrors the layout.
+/// </summary>
+public sealed class ReportLocalization : JsonObject
+{
+    public List<ReportLanguage> Languages { get; set; } = new();
+    /// <summary>design text → language code → translation.</summary>
+    public Dictionary<string, Dictionary<string, string>> Texts { get; set; } = new();
+    /// <summary>Mirror the layout (right to left) when the printed language's direction differs from the design language's. Default on.</summary>
+    public bool? MirrorRtl { get; set; }
+}
+
+public sealed class ReportLanguage : JsonObject
+{
+    /// <summary>ISO code: en, ar, fr, ur…</summary>
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Right to left; null = from the code (ar, he, fa, ur…).</summary>
+    public bool? Rtl { get; set; }
+    public override string ToString() => Name != "" ? $"{Name} ({Code})" : Code;
 }

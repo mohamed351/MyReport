@@ -299,6 +299,10 @@ export interface ServerLoadResult extends LoadResult {
   parameters?: Record<string, unknown>;
   /** Values the server fixed (a token's locked parameters, server rules): shown, not editable. */
   locked?: Record<string, unknown>;
+  /** A signed link to this document's PDF on the server (when the report uses {ReportUrl}). */
+  reportUrl?: string;
+  /** "data" QR codes' render links, made (and signed) by the server, by element id. */
+  qr?: Record<string, string>;
 }
 
 /** Runs a report on a report server and returns its rows (and, the first time, its layout). */
@@ -329,5 +333,5 @@ export async function loadFromServer(
   const json: any = await res.json();
   const rows: Row[] = Array.isArray(json?.rows) ? json.rows : [];
   const fields: FieldInfo[] = Array.isArray(json?.fields) && json.fields.length ? json.fields : inferFields(rows);
-  return { rows, fields, requestUrl: url, warning: json?.warning ?? undefined, root: json?.root ?? rows, report: json?.report ?? undefined, parameters: json?.parameters, locked: json?.locked ?? {} };
+  return { rows, fields, requestUrl: url, warning: json?.warning ?? undefined, root: json?.root ?? rows, report: json?.report ?? undefined, parameters: json?.parameters, locked: json?.locked ?? {}, reportUrl: json?.reportUrl ?? undefined, qr: json?.qr ?? undefined };
 }

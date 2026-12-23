@@ -26,8 +26,11 @@ app.MapMyReport("/myreport");
 ```
 server/
   MyReport.Server.sln
+  MyReport.RenderServer/        the render server app: scan a "data" QR code, see the document and its PDF
   MyReport.AspNetCore/          the package (net8.0; net9.0)
-    ReportEngine.cs               IReportEngine: run, render HTML, export
+    ReportEngine.cs               IReportEngine: run, render HTML, export (PDF, HTML, CSV, JSON), {ReportUrl} links
+    PdfRenderer.cs                PDF from the HTML with headless Edge / Chrome / Chromium (nothing to install on Windows)
+    RenderServer.cs               AddMyReportRenderServer / MapMyReportRenderServer: draws "data" QR codes' documents
     MyReportEndpoints.cs          app.MapMyReport(): the report server (HTTP API, viewer page, viewer.js)
     ReportTokens.cs               encrypted viewer tokens (Data Protection)
     HtmlReportRenderer.cs         server-side HTML (SVG charts, barcodes, QR)

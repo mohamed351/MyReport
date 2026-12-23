@@ -248,6 +248,8 @@ export interface ReportDefinition {
   rowRules?: RowRule[];
   watermark?: Watermark;
   background?: PageBackground;
+  /** Languages the report prints in and the translations of its texts; the parameter @Language picks one at run time. */
+  localization?: ReportLocalization;
   /** An interactive web dashboard over the report's data: tiles on a grid, filter drop-downs, click-to-filter, auto-refresh. */
   dashboard?: DashboardSpec;
 }
@@ -294,6 +296,27 @@ export interface DashboardTile {
   /** KPI tiles: a smaller line under the number, a template like "{count()} orders". */
   subtitle?: string;
   el: ReportElement;
+}
+
+/**
+ * A report in two, three or more languages. Texts are written in the first (design) language; `texts` gives each
+ * one in the other languages, keyed by the design text, formulas included:
+ * "Page {PageNumber} of {TotalPages}" → { ar: "صفحة {PageNumber} من {TotalPages}" }.
+ */
+export interface ReportLocalization {
+  languages: ReportLanguage[];
+  /** design text → language code → translation */
+  texts: Record<string, Record<string, string>>;
+  /** Mirror the layout when the printed language's direction differs from the design language's. Default true. */
+  mirrorRtl?: boolean;
+}
+
+export interface ReportLanguage {
+  /** ISO code: en, ar, fr, ur… */
+  code: string;
+  name: string;
+  /** Right to left; empty = from the code (ar, he, fa, ur…). */
+  rtl?: boolean;
 }
 
 export type ParameterType = 'string' | 'number' | 'date' | 'boolean';
@@ -402,7 +425,20 @@ export interface BarcodeSpec {
 export interface QrSpec {
   errorCorrection: 'L' | 'M' | 'Q' | 'H';
   color: string;
+  /**
+   * What the code holds. text (default): the element's text template. link: the document's PDF link from the
+   * report server ({ReportUrl}). data: a link to the render server that carries the document's data (parameters and
+   * rows, compressed and signed); any phone camera opens it and the render server draws the document from it.
+   * The report server or the desktop designer makes it (it is signed with their key).
+   */
+  content?: QrContent;
+  /** Content data: the render server's address, e.g. https://render.example.com/r. Empty: the app's default. */
+  server?: string;
+  /** Content data: the report's name on the render server. Empty: the report's name. */
+  report?: string;
 }
+
+export type QrContent = 'text' | 'link' | 'data';
 
 /** Pivot: one row per rowField value, one column per columnField value, cells = aggregate(valueField). */
 export interface CrossTabSpec {

@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "MyReport.RenderServer": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "r",
+      "applicationUrl": "http://localhost:5299",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    }
+  }
+}

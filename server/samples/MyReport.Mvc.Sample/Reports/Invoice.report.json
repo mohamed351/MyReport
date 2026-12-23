@@ -1,0 +1,650 @@
+{
+  "version": 1,
+  "name": "Invoice",
+  "page": {
+    "width": 794,
+    "height": 1123,
+    "marginTop": 38,
+    "marginBottom": 38,
+    "marginLeft": 38,
+    "marginRight": 38
+  },
+  "dataSource": {
+    "type": "json",
+    "url": "",
+    "inline": "[{\"Item\":\"Ocean freight 40HC Alexandria - Hamburg\",\"Qty\":2,\"Price\":1850},{\"Item\":\"Terminal handling (origin)\",\"Qty\":1,\"Price\":180},{\"Item\":\"Bill of lading fee\",\"Qty\":1,\"Price\":75},{\"Item\":\"Customs clearance\",\"Qty\":1,\"Price\":120},{\"Item\":\"Container seal\",\"Qty\":1,\"Price\":15},{\"Item\":\"Trucking to port\",\"Qty\":1,\"Price\":260},{\"Item\":\"Documentation\",\"Qty\":1,\"Price\":45},{\"Item\":\"Insurance 0.3%\",\"Qty\":1,\"Price\":64.5},{\"Item\":\"Fumigation certificate\",\"Qty\":1,\"Price\":90},{\"Item\":\"Port security fee\",\"Qty\":1,\"Price\":22},{\"Item\":\"Equipment imbalance surcharge\",\"Qty\":1,\"Price\":150},{\"Item\":\"Courier of originals\",\"Qty\":1,\"Price\":40}]",
+    "dataPath": "",
+    "headers": "",
+    "entitySet": "",
+    "select": "",
+    "filter": "",
+    "orderby": "",
+    "expand": "",
+    "top": null,
+    "maxRows": 5000
+  },
+  "parameters": [
+    {
+      "name": "InvoiceNo",
+      "label": "Invoice no.",
+      "type": "string",
+      "defaultValue": "INV-2026-00042",
+      "options": ""
+    },
+    {
+      "name": "Customer",
+      "label": "Customer",
+      "type": "string",
+      "defaultValue": "Nile Traders, 12 Corniche St, Alexandria",
+      "options": ""
+    }
+  ],
+  "groups": [],
+  "sort": [],
+  "bands": [
+    {
+      "id": "ib1",
+      "type": "reportHeader",
+      "height": 150,
+      "visible": true,
+      "elements": [
+        {
+          "id": "inv1",
+          "kind": "image",
+          "x": 0,
+          "y": 0,
+          "w": 180,
+          "h": 60,
+          "text": "data:image/png;base64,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",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 11,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          },
+          "imageFit": "contain"
+        },
+        {
+          "id": "inv2",
+          "kind": "text",
+          "x": 200,
+          "y": 0,
+          "w": 300,
+          "h": 34,
+          "text": "INVOICE",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 24,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f3a68",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv3",
+          "kind": "field",
+          "x": 200,
+          "y": 36,
+          "w": 300,
+          "h": 20,
+          "text": "No. {@InvoiceNo}  -  Date 24/12/2026",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 11,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv4",
+          "kind": "field",
+          "x": 0,
+          "y": 72,
+          "w": 500,
+          "h": 20,
+          "text": "Bill to: {@Customer}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 11,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv5",
+          "kind": "field",
+          "x": 0,
+          "y": 94,
+          "w": 500,
+          "h": 20,
+          "text": "Terms: 30 days  -  Currency: USD",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#555555",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv6",
+          "kind": "qrcode",
+          "x": 578,
+          "y": 0,
+          "w": 140,
+          "h": 140,
+          "text": "",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 11,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          },
+          "qr": {
+            "errorCorrection": "M",
+            "color": "#000000",
+            "content": "data",
+            "report": "Invoice"
+          }
+        },
+        {
+          "id": "invScan",
+          "kind": "text",
+          "x": 578,
+          "y": 140,
+          "w": 140,
+          "h": 16,
+          "text": "Scan to open this invoice",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 8,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#555555",
+            "background": "transparent",
+            "align": "center",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "ib2",
+      "type": "pageHeader",
+      "height": 24,
+      "visible": true,
+      "elements": [
+        {
+          "id": "inv7",
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "w": 40,
+          "h": 24,
+          "text": "#",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#ffffff",
+            "background": "#1f3a68",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv8",
+          "kind": "text",
+          "x": 40,
+          "y": 0,
+          "w": 380,
+          "h": 24,
+          "text": "Description",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#ffffff",
+            "background": "#1f3a68",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv9",
+          "kind": "text",
+          "x": 420,
+          "y": 0,
+          "w": 80,
+          "h": 24,
+          "text": "Qty",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#ffffff",
+            "background": "#1f3a68",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv10",
+          "kind": "text",
+          "x": 500,
+          "y": 0,
+          "w": 100,
+          "h": 24,
+          "text": "Price",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#ffffff",
+            "background": "#1f3a68",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv11",
+          "kind": "text",
+          "x": 600,
+          "y": 0,
+          "w": 118,
+          "h": 24,
+          "text": "Amount",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#ffffff",
+            "background": "#1f3a68",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "ib3",
+      "type": "detail",
+      "height": 22,
+      "visible": true,
+      "elements": [
+        {
+          "id": "inv12",
+          "kind": "field",
+          "x": 0,
+          "y": 0,
+          "w": 40,
+          "h": 22,
+          "text": "{RowNumber}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv13",
+          "kind": "field",
+          "x": 40,
+          "y": 0,
+          "w": 380,
+          "h": 22,
+          "text": "{Item}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv14",
+          "kind": "field",
+          "x": 420,
+          "y": 0,
+          "w": 80,
+          "h": 22,
+          "text": "{Qty}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv15",
+          "kind": "field",
+          "x": 500,
+          "y": 0,
+          "w": 100,
+          "h": 22,
+          "text": "{format(Price, \"number\", 2)}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv16",
+          "kind": "field",
+          "x": 600,
+          "y": 0,
+          "w": 118,
+          "h": 22,
+          "text": "{format(Qty * Price, \"number\", 2)}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "ib4",
+      "type": "reportFooter",
+      "height": 110,
+      "visible": true,
+      "elements": [
+        {
+          "id": "inv17",
+          "kind": "field",
+          "x": 420,
+          "y": 8,
+          "w": 298,
+          "h": 26,
+          "text": "Total: {format(sum(Qty * Price), \"currency\", 2)}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 14,
+            "bold": true,
+            "italic": false,
+            "underline": false,
+            "color": "#1f3a68",
+            "background": "#e8eef8",
+            "align": "right",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        },
+        {
+          "id": "inv18",
+          "kind": "barcode",
+          "x": 0,
+          "y": 8,
+          "w": 220,
+          "h": 60,
+          "text": "{@InvoiceNo}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 10,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#111111",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          },
+          "barcode": {
+            "symbology": "code128",
+            "showText": true,
+            "color": "#000000"
+          }
+        },
+        {
+          "id": "inv19",
+          "kind": "text",
+          "x": 0,
+          "y": 80,
+          "w": 560,
+          "h": 20,
+          "text": "Thank you for your business. Bank: ACME Bank, IBAN EG38 0019 0005 0000 0000 2631 8000 2",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 9,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#555555",
+            "background": "transparent",
+            "align": "left",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#1f3a68",
+            "padding": 3
+          }
+        }
+      ]
+    }
+  ]
+}

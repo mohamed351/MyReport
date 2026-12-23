@@ -13,6 +13,7 @@ internal static class Program
         Application.ThreadException += (_, e) =>
             MessageBox.Show(e.Exception.Message, "MyReport Designer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         Theme.Load(); // before the first window: its controls take the colours when they are made
+        RenderServerSettings.Load().Apply(); // "data" QR codes: the render server and the key that signs their links
         App = new ApplicationContext(new MainForm(args.FirstOrDefault()));
         Application.Run(App);
     }

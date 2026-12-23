@@ -158,6 +158,7 @@ public sealed class ReportAssistant(IAiProvider provider)
         r.DataSource = current.DataSource;
         r.Version = current.Version;
         r.Parameters ??= new();
+        if (Localization.IsLocalized(r)) Localization.SyncParameter(r); // @Language in step with the languages
         r.Watermark ??= current.Watermark ?? new Watermark();
         r.Background ??= current.Background ?? new PageBackground();
         if (r.Page.Width < 100 || r.Page.Height < 100) r.Page = current.Page;
@@ -230,6 +231,12 @@ All sizes are pixels at 96 per inch. A4 portrait is 794 × 1123 with 38 px margi
                                          // style = colour the row ("" = unchanged), hide = not printed but still in totals, remove = left out of the data and totals
   "parameters": [ { "name": "Country", "label": "Country", "type": "string|number|date|boolean", "defaultValue": "", "options": "comma,separated,choices" } ],
   "watermark": { "enabled": false, "kind": "text|image", "text": "DRAFT", "opacity": 0.12, "angle": -40, "fontSize": 96, "color": "#c4372f", "bold": true, "layer": "front|behind", "pages": "all|first" },
+  "localization": { "languages": [ { "code": "en", "name": "English" }, { "code": "ar", "name": "العربية" } ], "texts": { "Total": { "ar": "المجموع" }, "Page {PageNumber} of {TotalPages}": { "ar": "صفحة {PageNumber} من {TotalPages}" } } },
+                                         // optional: a report in 2, 3 or more languages. The texts in the design are in the FIRST language;
+                                         // "texts" maps each design text (exactly, formulas included) to its translations; {…} parts stay as they are.
+                                         // Add a parameter { "name": "Language", "label": "Language", "type": "string", "defaultValue": "en", "options": "en,ar" }:
+                                         // it chooses the printed language; right-to-left languages mirror the layout automatically.
+                                         // To print two languages side by side (a bilingual invoice) use tr("Invoice", "ar") in a field: the Arabic translation of "Invoice".
   "bands": [ { "id": "b1", "type": "reportHeader", "height": 60, "visible": true, "elements": [ ... ] } ]
 }
 

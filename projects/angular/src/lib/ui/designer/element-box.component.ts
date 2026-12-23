@@ -11,6 +11,7 @@ import { LINE_HEIGHT } from '../../engine/measure';
 import { css } from '../css';
 import { backgroundBox, toImageSrc } from '../../engine/images';
 import { TableViewComponent, designTableData, type TableRenderData } from './table-view.component';
+import { qrContentMode } from '../../engine/qrContents';
 
 const JUSTIFY = { left: 'flex-start', center: 'center', right: 'flex-end' } as const;
 const ALIGN_ITEMS = { top: 'flex-start', middle: 'center', bottom: 'flex-end' } as const;
@@ -113,9 +114,12 @@ export class ElementBoxComponent {
   /** Barcode/QR value: the evaluated text in the preview; in the designer, evaluated on the first data row. */
   readonly codeValue = computed(() => {
     if (!this.design()) return this.content();
+    if (this.el().kind === 'qrcode' && qrContentMode(this.el()) !== 'text') return 'https://example.com'; // filled when the report runs
     const rows = this.store.data().rows;
     const ctx = { row: rows[0], rows, allRows: rows, pageRows: rows, rowNumber: 1, pageNumber: 1, totalPages: 1, reportName: this.store.report().name, params: this.store.params() };
-    return renderTemplate(this.el().text, ctx, this.el().format);
+    const v = renderTemplate(this.el().text, ctx, this.el().format);
+    // nothing to encode yet (e.g. {ReportUrl}, filled by the report server): a sample so the code shows
+    return v.trim() === '' ? (this.el().kind === 'qrcode' ? 'https://example.com' : '12345678') : v;
   });
 
   /** The picture to show: a URL, data: URL, base64 or bytes; in the designer a {Field} template shows a placeholder. */

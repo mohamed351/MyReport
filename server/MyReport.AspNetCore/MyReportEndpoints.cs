@@ -45,7 +45,9 @@ public static class MyReportEndpoints
     /// POST {base}/data                { report | token, connection?, parameters, includeDefinition } → { report?, rows, fields, parameters }
     /// GET  {base}/view/{path}?p=v     a full-page viewer (a link to send someone)
     /// GET  {base}/render/{path}?p=v   the report as HTML rendered on the server (no JavaScript; print / Save as PDF)
-    /// GET|POST {base}/export/{format} html | csv | json
+    /// GET  {base}/pdf/{path}?p=v      the report as a PDF, shown in the browser (?download=1 to save it)
+    /// GET  {base}/pdf?token=…         the same from a token: the ReportUrl link a QR code carries
+    /// GET|POST {base}/export/{format} pdf | html | csv | json
     /// POST {base}/import              a Stimulsoft .mrt or Crystal RptToXml file → { report, source, warnings }
     /// </code>
     /// Returns the route group: add .RequireAuthorization(), .RequireCors(…) or rate limiting to it.
@@ -77,7 +79,7 @@ public static class MyReportEndpoints
             name = "MyReport server",
             version = typeof(MyReportEndpoints).Assembly.GetName().Version?.ToString(3),
             viewerScript = o.Value.ServeViewerScript && ViewerScript.Value != null,
-            endpoints = new[] { "GET reports", "GET reports/{path}", "POST data", "GET view/{path}", "GET render/{path}", "GET|POST export/{format}", "POST import", "GET viewer.js" },
+            endpoints = new[] { "GET reports", "GET reports/{path}", "POST data", "GET view/{path}", "GET render/{path}", "GET pdf/{path}", "GET|POST export/{format}", "POST import", "GET viewer.js" },
         })).ExcludeFromDescription();
 
         group.MapGet("/viewer.js", (HttpContext http, IOptions<MyReportOptions> o) =>
@@ -150,7 +152,8 @@ public static class MyReportEndpoints
             var request = ToRequest(http, body.Report, body.Token, body.Connection, body.ConnectionString, body.Provider,
                 body.Parameters?.ToDictionary(kv => kv.Key, kv => (object?)kv.Value, StringComparer.OrdinalIgnoreCase));
             var run = await engine.RunAsync(request, ct);
-            return Results.Json(ReportEngine.ToClientPayload(engine, run, body.IncludeDefinition), ReportServerJson.Options);
+            var baseDir = run.ReportPath != null ? http.RequestServices.GetRequiredService<IReportStore>().BaseDirectory(run.ReportPath) : null;
+            return Results.Json(ReportEngine.ToClientPayload(engine, run, body.IncludeDefinition, baseDir), ReportServerJson.Options);
         });
 
         group.MapGet("/view/{**path}", (string path, HttpContext http, IOptions<MyReportOptions> o) =>
@@ -168,6 +171,21 @@ public static class MyReportEndpoints
             var html = await engine.RenderHtmlAsync(request, new HtmlRenderOptions { AutoPrint = http.Request.Query["print"] is var p && (p == "1" || p == "true") }, ct);
             return Results.Content(html, "text/html; charset=utf-8");
         }).ExcludeFromDescription();
+
+        // the PDF, inline so a phone that scanned the QR code shows it at once
+        async Task<IResult> Pdf(string? path, HttpContext http, IReportEngine engine, CancellationToken ct)
+        {
+            var q = QueryParts(http);
+            var request = ToRequest(http, path ?? q.Report, q.Token, q.Connection, q.ConnectionString, q.Provider, q.Parameters);
+            var file = await engine.ExportAsync(request, "pdf", ct);
+            var disposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue(http.Request.Query["download"] == "1" ? "attachment" : "inline");
+            disposition.SetHttpFileName(file.FileName);
+            http.Response.Headers.ContentDisposition = disposition.ToString();
+            http.Response.Headers.CacheControl = "private, no-store";
+            return Results.Bytes(file.Content, file.ContentType);
+        }
+        group.MapGet("/pdf", (HttpContext http, IReportEngine engine, CancellationToken ct) => Pdf(null, http, engine, ct)).ExcludeFromDescription();
+        group.MapGet("/pdf/{**path}", (string path, HttpContext http, IReportEngine engine, CancellationToken ct) => Pdf(path, http, engine, ct)).ExcludeFromDescription();
 
         group.MapGet("/export/{format}", async (string format, HttpContext http, IReportEngine engine, CancellationToken ct) =>
         {
@@ -210,7 +228,7 @@ public static class MyReportEndpoints
 
     private sealed record Query(string? Report, string? Token, string? Connection, string? ConnectionString, string? Provider, Dictionary<string, object?> Parameters);
 
-    private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase) { "report", "token", "connection", "connectionString", "provider", "print", "inline", "title" };
+    private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase) { "report", "token", "connection", "connectionString", "provider", "print", "inline", "title", "download" };
 
     /// <summary>Query string: report, token, connection, connectionString, provider; any other key is a parameter (p.Name also works).</summary>
     private static Query QueryParts(HttpContext http)
@@ -262,6 +280,7 @@ public static class MyReportEndpoints
                 request.Provider ??= provider;
             }
         }
+        if (ticket?.Fixed == true) request.Parameters = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         if (ticket?.LockedParameters is { Count: > 0 } locked)
             request.LockedParameters = locked.ToDictionary(kv => kv.Key, kv => (object?)kv.Value, StringComparer.OrdinalIgnoreCase);
         return request;

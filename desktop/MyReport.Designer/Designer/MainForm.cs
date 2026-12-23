@@ -59,6 +59,8 @@ public sealed class MainForm : Form
         _ai.GetRows = () => _data.Rows;
         _ai.Apply = ApplyFromAi;
         _ai.Undo = Undo;
+        _ai.Discover = ask => OpenGallery(TemplateGalleryForm.DiscoverPage, ask);
+        _ai.DesignFromFile = DesignFromFile;
         Load += (_, _) => Theme.Apply(this);
 
         if (openPath != null && File.Exists(openPath)) Open(openPath);
@@ -143,6 +145,9 @@ public sealed class MainForm : Form
         menu.Items.AddRange([
             M("&File",
                 I("&New", () => { if (ConfirmDiscard()) SetReport(Defaults.NewReport(), null); }, Keys.Control | Keys.N),
+                I("New from &template…", () => OpenGallery(null), Keys.Control | Keys.Shift | Keys.N),
+                I("Business case (AI &discovery)…", () => OpenGallery(TemplateGalleryForm.DiscoverPage)),
+                I("New from a paper, picture or &PDF (AI)…", () => DesignFromFile(null)),
                 I("&Open…", OpenDialog, Keys.Control | Keys.O),
                 I("&Import Crystal / Stimulsoft…", () => { if (ConfirmDiscard() && ImportForm.Run(this) is { } imported) { SetReport(imported, null); _dirty = true; UpdateTitle(); } }),
                 I("&Save", () => Save(false), Keys.Control | Keys.S),
@@ -175,9 +180,11 @@ public sealed class MainForm : Form
                 I("&Analyze data (insights, AI)…", () => InsightsForm.Open(this, () => _report, BaseDir, ApplyFromAi), Keys.F7),
                 I("&Groups…", EditGroups, Keys.Control | Keys.G),
                 I("&Parameters…", EditParameters),
+                I("&Languages and translations…", EditLanguages, Keys.Control | Keys.Shift | Keys.L),
                 PageMenu(),
                 I("&Background / pre-printed form…", EditBackground),
                 I("Report properties (page, filter, sort, watermark)", () => { _surface.Select([]); ShowProperties(); }),
+                I("Render &server (data QR codes)…", () => { using var f = new RenderServerForm(); f.ShowDialog(this); }),
                 S(),
                 I("Pre&view", Preview, Keys.F5)),
             M("&View",
@@ -189,7 +196,9 @@ public sealed class MainForm : Form
                 I("Snap to grid", () => _surface.SnapToGrid = !_surface.SnapToGrid),
                 S(),
                 ThemeMenu()),
-            M("&AI", I("AI &assistant", ShowAi, Keys.Control | Keys.Shift | Keys.A), I("AI &settings (Claude or OpenRouter)…", () => _ai.OpenSettingsFromMenu())),
+            M("&AI", I("AI &assistant", ShowAi, Keys.Control | Keys.Shift | Keys.A),
+                I("Design from a paper, picture or &PDF…", () => DesignFromFile(null), Keys.Control | Keys.Shift | Keys.I),
+                I("AI &settings (Claude or OpenRouter)…", () => _ai.OpenSettingsFromMenu())),
             M("&Help", I("Formula reference", ShowFormulaHelp), I("About", () => MessageBox.Show(this,
                 "MyReport Designer for Windows.\n\nReports are saved as JSON in the same format as the MyReport web designer, so a report can be designed here and run on the web (JSON and OData sources) and the other way round.\n\nSQL Server and PostgreSQL sources connect directly from this app.",
                 "About", MessageBoxButtons.OK, MessageBoxIcon.Information))),
@@ -210,6 +219,7 @@ public sealed class MainForm : Form
         }
         Image Ic(char g) => Theme.Icon(g, null, 20);
         B("New", Ic(Theme.G.New), "New report (Ctrl+N)", () => { if (ConfirmDiscard()) SetReport(Defaults.NewReport(), null); });
+        B("Templates", Ic('\uE8F1'), "New from a template: accounting, HR, forwarding, shipping agency, or AI discovery of your business case (Ctrl+Shift+N)", () => OpenGallery(null));
         B("Open", Ic(Theme.G.Open), "Open (Ctrl+O)", OpenDialog);
         B("Save", Ic(Theme.G.Save), "Save (Ctrl+S)", () => Save(false));
         bar.Items.Add(new ToolStripSeparator());
@@ -448,7 +458,68 @@ public sealed class MainForm : Form
         _surface.Select([]);
         _dirty = false;
         UpdateTitle();
-        _ = LoadDataAsync();
+        _loadTask = LoadDataAsync();
+    }
+
+    /// <summary>The data load started by the last <see cref="SetReport"/> (a template's request to the AI waits for its fields).</summary>
+    private Task _loadTask = Task.CompletedTask;
+
+    /// <summary>
+    /// The template gallery and the business-case discovery. A template opens with its sample data; a discovery
+    /// solution also goes to the AI assistant for the adaptations it needs, and then the panel offers to discover more.
+    /// </summary>
+    private async void OpenGallery(string? page, string? ask = null)
+    {
+        ReportDefinition? report;
+        string name, request;
+        List<string> more;
+        bool fromDiscovery, preview;
+        using (var f = new TemplateGalleryForm(page, ask))
+        {
+            if (f.ShowDialog(this) != DialogResult.OK || f.Chosen == null) return;
+            (report, name, request, more, fromDiscovery, preview) = (f.Chosen, f.ChosenName, f.DesignRequest, f.DiscoverMore, f.FromDiscovery, f.PreviewAfterOpen);
+        }
+        if (!ConfirmDiscard()) return;
+        SetReport(report, null);
+        _status.Text = $"Opened “{name}” with sample data. Report › Data source connects your own data: keep the same field names.";
+        await _loadTask;
+        if (preview) Preview();
+        if (!fromDiscovery) return;
+        ShowAi();
+        if (request != "") await _ai.AskAsync(request);
+        _ai.ShowDiscoverMore(
+            $"✓ Solution found: “{name}” is open in the designer{(request != "" ? " and adapted to your business" : "")}. " +
+            "It uses sample data until you connect yours (Report › Data source).\n\nShall we discover more? Pick a topic, or continue the discovery.",
+            more);
+    }
+
+    /// <summary>
+    /// The AI recreates a design from a paper scan, photo, prototype sketch or PDF. With sample data it opens as a new
+    /// report; with the open report's fields it replaces the design as one undo step. The AI panel then offers refinements.
+    /// </summary>
+    private async void DesignFromFile(string? path)
+    {
+        ReportDefinition result;
+        string explanation, file;
+        List<string> problems;
+        bool keepsData;
+        using (var f = new DesignFromFileForm(_report, _data.Fields, _data.Rows, path))
+        {
+            if (f.ShowDialog(this) != DialogResult.OK || f.Result == null) return;
+            (result, explanation, problems, keepsData, file) = (f.Result, f.Explanation, f.Problems, f.KeepsData, f.FileName);
+        }
+        if (keepsData) ApplyFromAi(result);
+        else
+        {
+            if (!ConfirmDiscard()) return;
+            SetReport(result, null);
+            _dirty = true;
+            UpdateTitle();
+            await _loadTask;
+        }
+        _status.Text = $"Designed from “{file}”. Check it in the preview; ask the AI assistant for any change.";
+        ShowAi();
+        _ai.ShowDesignedFromFile(file, explanation, problems, keepsData);
     }
 
     private ToolStripMenuItem ThemeMenu()
@@ -754,6 +825,21 @@ public sealed class MainForm : Form
         f.ShowDialog(this);
         _surface.RefreshLayout();
         Commit();
+    }
+
+    /// <summary>The report's languages and the translations of its texts; @Language chooses one when it runs.</summary>
+    private void EditLanguages()
+    {
+        Validate();
+        using var f = new LanguagesForm(_report);
+        if (f.ShowDialog(this) != DialogResult.OK) return;
+        f.Apply();
+        Commit();
+        UpdateFields();
+        var langs = _report.Localization?.Languages ?? [];
+        _status.Text = langs.Count > 1
+            ? $"The report prints in {string.Join(", ", langs.Select(l => l.Name))}. Preview (F5) asks which one (the Language parameter)."
+            : "";
     }
 
     private void EditParameters()

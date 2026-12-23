@@ -6,4 +6,5 @@
   </Folder>
   <Project Path="../desktop/MyReport.Core/MyReport.Core.csproj" />
   <Project Path="MyReport.AspNetCore/MyReport.AspNetCore.csproj" />
+  <Project Path="MyReport.RenderServer/MyReport.RenderServer.csproj" />
 </Solution>

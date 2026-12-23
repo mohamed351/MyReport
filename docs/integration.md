@@ -24,7 +24,8 @@ connection, the tag helper is `StiNetCoreViewer`, and `app.MapMyReport()` is the
 12. [Where reports are stored](#12-where-reports-are-stored)
 13. [Security](#13-security)
 14. [Exports and PDF](#14-exports-and-pdf)
-15. [Troubleshooting](#15-troubleshooting)
+15. [QR code: scan it, get the PDF](#15-qr-code-scan-it-get-the-pdf)
+16. [Troubleshooting](#16-troubleshooting)
 
 ---
 
@@ -127,6 +128,14 @@ A complete, runnable example is in [`server/samples/MyReport.Mvc.Sample`](../ser
 | `EnableViewerPage` | `true` | Serve `{base}/view/{report}`. |
 | `EnableReportList` | `true` | Serve `GET {base}/reports`. |
 | `OnRunning` | `null` | Runs before every report: check access, force parameters, choose the connection (section 6). |
+| `EnablePdf` | `true` | PDF files at `{base}/pdf` and `export/pdf` (section 14). |
+| `PdfBrowserPath` | found | Edge, Chrome or Chromium for PDFs. Default: the usual install folders. |
+| `PdfTimeout` / `MaxConcurrentPdfs` | 60 s / 2 | Longest a PDF may take; PDFs made at the same time (more wait). |
+| `EnableReportUrl` | `true` | The `{ReportUrl}` field: this document's signed PDF link, for a QR code (section 15). |
+| `PublicUrl` | the request's | Address phones reach the app at, for `{ReportUrl}`, e.g. `"https://erp.example.com"`. |
+| `ReportUrlLifetime` | 10 years | How long a `{ReportUrl}` link works. |
+| `RenderServerUrl` | none | The render server for QR codes with content `data`, e.g. `"https://render.example.com/r"` (section 15). |
+| `RenderServerKeyId` / `RenderServerKey` | `k1` / none | The key that signs data links, shared with the render server. Keep it in secrets. |
 
 ## 4. Connections
 
@@ -499,10 +508,12 @@ details (`{ "title", "status", "detail" }`) with status 400 (bad request), 401 (
 | `POST /myreport/data` | See below. |
 | `GET /myreport/view/{path}?…` | A viewer page. |
 | `GET /myreport/render/{path}?…` | The report as HTML (`&print=1` opens the print dialog). |
-| `GET /myreport/export/{format}?report=…&…` | `html`, `csv` or `json` as a download (`&inline=1` to show it). |
+| `GET /myreport/pdf/{path}?…` | The report as a PDF, shown in the browser (`&download=1` to save it). |
+| `GET /myreport/pdf?token=…` | The same from a token: the link a `{ReportUrl}` QR code carries. |
+| `GET /myreport/export/{format}?report=…&…` | `pdf`, `html`, `csv` or `json` as a download (`&inline=1` to show it). |
 | `POST /myreport/export/{format}` | The same with the body of `/data`. |
 
-In query strings, `report`, `token`, `connection`, `connectionString`, `provider`, `print`, `inline` and `title` are
+In query strings, `report`, `token`, `connection`, `connectionString`, `provider`, `print`, `inline`, `download` and `title` are
 options; every other key is a parameter (`p.Name=value` also works, for a parameter called e.g. `report`).
 
 **`POST /myreport/data`**
@@ -524,12 +535,14 @@ options; every other key is a parameter (`p.Name=value` also works, for a parame
   "fields": [ { "name": "OrderID", "type": "number" }, … ],
   "parameters": { "Country": "Egypt", "MinAmount": 100 },
   "locked": { "MinAmount": 100 },
+  "reportUrl": "https://erp.example.com/myreport/pdf?token=CfDJ8…",
   "warning": null
 }
 ```
 
 `report` is only present with `includeDefinition: true`. `locked` lists the values the server fixed (token or
-`OnRunning`); the viewer shows them but does not offer them in its parameter bar.
+`OnRunning`); the viewer shows them but does not offer them in its parameter bar. `reportUrl` is only present when the
+report uses `{ReportUrl}` (section 15).
 
 ## 11. The engine in your own code
 
@@ -620,6 +633,9 @@ builder.Services.AddMyReport();
 - **Tokens** are encrypted, signed and time-limited (Data Protection). Share the key ring between servers in a farm.
 - **Read-only logins**: give the report connections `SELECT` (and `EXECUTE` on report procedures) only.
 - **Rate limits**: `app.MapMyReport().RequireRateLimiting("reports")` with ASP.NET Core rate limiting, for expensive reports.
+- **Document links** (`{ReportUrl}`) open one document to anyone who has the paper: treat a QR code like the printout
+  itself. The link is signed, so it can't be edited into another document, and parameters added to it are ignored. To
+  require sign-in, put `RequireAuthorization()` on the group; the phone then signs in first.
 - **JSON / OData sources** are fetched by the server. Reports come from your store, so only report authors choose those
   URLs; don't let untrusted users upload reports to the store.
 
@@ -627,19 +643,163 @@ builder.Services.AddMyReport();
 
 | Format | Where |
 |---|---|
-| **PDF** | The viewer's Print › Save as PDF (keeps the report's page size), or open `/myreport/render/{report}?print=1`. The desktop designer exports PDF directly. |
+| **PDF** | `/myreport/pdf/{report}?…` or `/myreport/export/pdf`; `IReportEngine.ExportAsync(request, "pdf")` in code. In the browser also Print › Save as PDF. The desktop designer exports PDF directly. |
 | **HTML** | Viewer › Save as › HTML; `/myreport/export/html`; `IReportEngine.RenderHtmlAsync`. |
 | **CSV (Excel)** | Viewer › Save as › CSV; `/myreport/export/csv` (the rows after the report filter). |
 | **JSON** | `/myreport/export/json`: the layout (without its data source) and the rows, for your own processing. |
 | **Print** | The viewer's Print button, or `/myreport/render/{report}?print=1`. |
 
-The server does not create PDF files itself: it has no browser to lay text out with. The printed PDF from the HTML
-render or the viewer uses the browser's text engine, so Arabic and other scripts come out right.
+**How the server makes PDFs.** It renders the report as HTML (the same as `/render`) and prints it with headless
+Microsoft Edge, Google Chrome or Chromium (`--print-to-pdf`): no PDF library and nothing to install on Windows, where
+Edge is part of the system. The PDF has real, selectable text in the report's page size, and Arabic and other scripts
+come out right because a browser lays the text out. Each PDF takes 1–3 seconds and runs in its own browser process
+(`MaxConcurrentPdfs` at a time). On Linux install `chromium` (in Docker: `apt-get install -y chromium`). To use
+another PDF library, register your own `IReportPdfRenderer` before `AddMyReport()`.
 
-## 15. Troubleshooting
+## 15. QR code: scan it, get the PDF
+
+A QR code's **Content** property says what it holds:
+
+| Content | The code holds | Opens with | The document is drawn from |
+|---|---|---|---|
+| `text` (default) | The element's text, e.g. `{OrderID}` or a URL you write | any phone camera | — |
+| `link` | A signed link to this document on the report server (`{ReportUrl}`) | any phone camera | the database, when the link is opened |
+| `data` | A link to the **render server** that carries the document's data | any phone camera | the data in the code: no database |
+
+Set it in the designer's property grid (QR code › Content) or in the report file: `"qr": { "content": "data", "report": "Invoice" }`.
+`link` is the same as writing `{ReportUrl}` in the text.
+
+### Link: the PDF on the server
+
+A link is short, scans with any phone and opens the full PDF, with pictures, charts and any language. This is how
+e-invoice and bank-statement QR codes work.
+
+1. In the designer, add a **QR code** and set its Content to `link` (or its text to `{ReportUrl}`, under Special fields).
+2. Run the report from the report server: the viewer, the tag helper, `/render`, `/pdf`, or `IReportEngine`.
+   The server fills `{ReportUrl}` with a link like `https://erp.example.com/myreport/pdf?token=CfDJ8…`.
+3. Print it. A phone that scans the code opens the PDF of **that** document: the same report, connection and parameter
+   values (invoice number, customer…), with the data as it is when the link is opened.
+
+The link is a Data Protection token (about 320 characters): nobody can read the values in it, change them, or point
+it at another report, and parameters added to the URL are ignored. It works for `ReportUrlLifetime` (10 years).
+
+**Make it work in production**
+
+- **Keep the Data Protection keys.** The links are signed with them. By default keys live in the user profile and a
+  new server, container or app pool identity makes new ones, and every printed link stops working. Store them:
+  `builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(@"D:\keys")).SetApplicationName("MyReport");`
+  (or a database, Azure Blob, Redis). Share them between the servers of a farm.
+- **Set `PublicUrl`** to the address phones reach: `o.PublicUrl = "https://erp.example.com";`. Without it the link uses
+  the address the report was run from, which may be `localhost` or an internal name.
+- **Print the code big enough**: at least 3 cm (about 110 px in the designer) with error correction L or M. A 320-character
+  link needs about 77 × 77 modules; smaller codes print, but phones struggle to read them.
+
+**Without the report server** (the desktop designer, or a browser-only viewer) there is no signed link: `{ReportUrl}`
+is empty and the designers show a sample code. Two options:
+
+- Write the link yourself in the QR code's text, e.g.
+  `https://erp.example.com/myreport/pdf/Invoice.report.json?InvoiceNo={@InvoiceNo}`. It works while the server
+  allows report paths from the browser (`AllowClientReportPaths`, default on), but anyone can change the number in it:
+  use it only for documents that aren't private.
+- In a browser-only viewer, pass a link you made on your server as the `$ReportUrl` parameter:
+  `params: { InvoiceNo: 42, $ReportUrl: link }`.
+
+In code: `IReportEngine.RunAsync` fills it when the request has an `HttpContext` (or `PublicUrl` is set), and
+`run.Parameters["$ReportUrl"]` is the link.
+
+### Data: the document's data in the code (render server)
+
+A `data` code is a link such as `https://render.example.com/r/Invoice#TZBBTxsx…`. After the `#` is the document's data:
+the report's parameters, the row fields its layout uses and the rows, compressed, then **signed**. Scanning it opens the
+render server, which draws the report layout (its own copy of `Invoice.report.json`) with that data and offers
+**Print** and **Download PDF**. It needs no database and no stored document: whatever the code carries is what it shows,
+in any language (Arabic included), with the layout's pictures, charts and barcodes.
+
+```
+ ERP / report server or desktop designer           phone                        render server
+ ─────────────────────────────────────────         ─────                        ─────────────
+ runs the invoice, makes the code:          ──►    scans: opens the link  ──►   checks the signature,
+ https://render…/r/Invoice#<data>.<key>.<sig>       (the camera app)             draws Invoice.report.json
+                                                                                 with the data → page + PDF
+```
+
+**Why it is safe**
+
+- **Signed.** HMAC-SHA256 with a secret key that only the app printing the codes and the render server have. Change one
+  amount or point the data at another report, and the render server refuses it ("The link's signature doesn't match").
+  It only shows signed links unless you turn `RequireSignature` off (tests only).
+- **Out of the logs.** The part after `#` is never sent in the request line, so it isn't written to web server, proxy or
+  CDN logs. The page posts it to the server, which keeps nothing.
+- **Visible to whoever holds the paper.** The data isn't encrypted: anyone who scans the code can read it, just as they can
+  read the printed invoice. Don't put values in the layout that the paper shouldn't show.
+
+**Size.** The link is about 300 characters plus the data: a 12-line invoice is about 550 characters, an 89 × 89 code
+that phones read easily at 3 cm. Pictures are never in the link (they come from the layout). When the data is too big
+for a code, the code shows the reason instead: use level L, or fewer rows or fields.
+
+#### Set it up
+
+**1. Run the render server** (`server/MyReport.RenderServer`, an ASP.NET Core 8/9 app) at an address phones reach:
+
+```jsonc
+// appsettings.json of MyReport.RenderServer (keys from user secrets / environment: RenderServer__Keys__k1)
+"RenderServer": {
+  "BasePath": "/r",
+  "ReportsPath": "Reports",        // the layouts: Reports/Invoice.report.json
+  "RequireSignature": true,
+  "EnablePdf": true,
+  "Keys": { "k1": "base64:…32 random bytes…" }
+}
+```
+
+Copy the reports' layouts into its `Reports` folder: their data sources are ignored there (the data comes from the code).
+Make a key with `node -e "console.log('base64:'+require('crypto').randomBytes(32).toString('base64'))"` or the desktop
+designer's **New key** button. Or add it to an app of your own:
+
+```csharp
+builder.Services.AddMyReportRenderServer(o => builder.Configuration.GetSection("RenderServer").Bind(o));
+app.MapMyReportRenderServer("/r");
+```
+
+**2. Give the same key to the apps that print the codes:**
+
+- The report server: `o.RenderServerUrl = "https://render.example.com/r"; o.RenderServerKeyId = "k1"; o.RenderServerKey = config["RenderServer:Key"];`
+- The desktop designer: **Report › Render server (data QR codes)…** (address, key id, key; the key is encrypted for the
+  Windows user).
+
+**3. In the report**, set the QR code's Content to `data` and its **Report** to the layout's name on the render server
+(`Invoice`). **Server** can stay empty to use the app's default.
+
+The web viewer shows the code the report server made (the key never reaches the browser). A browser-only viewer
+without a report server shows "The data link is made by the report server or the desktop designer".
+
+**Changing the key.** Add the new key to the render server's `Keys` with a new id (`k2`), switch the printing apps to
+it, and keep `k1` on the render server for as long as codes printed with it must open.
+
+**Changing the layout.** The render server draws today's layout with the data in the code: a code printed last year
+shows last year's numbers in this year's layout. For a new layout that needs other fields, publish it under a new name
+(`Invoice2`) and keep the old one.
+
+**Render server API**
+
+| Endpoint | |
+|---|---|
+| `GET /r/{report}#<data>` | The page a scanned code opens (reads the data after `#`, shows the document). |
+| `POST /r/_render` | `{"report": "Invoice", "data": "<part after #>"}` → `{html, title, verified, keyId, issued}`. |
+| `POST /r/_pdf` | Form fields `report`, `data` (and `download=1`) → the PDF. |
+
+`RenderServerOptions.OnRendering` runs before each document: log who opened what, or refuse (e.g. codes issued before a
+date, or a report that is no longer published).
+
+## 16. Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
+| A data QR code shows "Set the render server's address" | Set `RenderServerUrl` (report server), Report › Render server (desktop), or the QR code's Server. |
+| A data QR code shows "The data link is N characters…" | Too much data for one code: level L, or fewer rows or fields in the layout. |
+| The render server says "doesn't match" | The data was changed, the code is for another report name, or the printing app uses another key. |
+| The render server says "a key this server doesn't have" | Add that key id and secret to `RenderServer:Keys`. |
+| The render server says "not signed" | The printing app has no key: set `RenderServerKey` / the desktop's Render server key. |
 | `The server has no connection named "X"` (400) | Add `o.AddConnection("X", …)` or `ConnectionStrings:X`. |
 | `This server does not accept connection strings from the browser` (403) | Use `connection="Name"`, the tag helper, or a token. |
 | `The report's database connection has no saved password` (500) | The report uses the desktop designer's own connection. Add `"connectionName"` to its data source, or pass `connection`. |
@@ -648,4 +808,9 @@ render or the viewer uses the browser's text engine, so Arabic and other scripts
 | A procedure parameter gets no value | The report parameter's name must match the procedure parameter's name (without `@`). |
 | A picture from the database doesn't show | Check the column holds a picture (PNG, JPEG, GIF, WebP, BMP, SVG); an unknown format is sent as `application/octet-stream`. |
 | `viewer.js` returns 404 | The package was built without the viewer: run `npm run build:elements` before building `MyReport.AspNetCore`, or load the script from npm / a CDN. |
+| `PDF needs Microsoft Edge, Google Chrome or Chromium on the server` (501) | Install one, or set `o.PdfBrowserPath`. On Linux: `chromium`. |
+| `The browser did not make the PDF` (500) | The server log has the browser's error. Running as root in a container needs `--no-sandbox` (added automatically); the app pool identity needs write access to the temp folder. |
+| A scanned QR code says the token is invalid (401) | The Data Protection keys changed (new server, container, app pool identity): persist them (section 15). |
+| A scanned QR code opens `localhost` | Set `o.PublicUrl`. |
+| `{ReportUrl}` is empty | The report didn't run on the report server, or it was run from a definition in code (no path to link to). |
 | Dates are a day off | Send dates as `yyyy-MM-ddTHH:mm:ss`; the server does this for database dates. |

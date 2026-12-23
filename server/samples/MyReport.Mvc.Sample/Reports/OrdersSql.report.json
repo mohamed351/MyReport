@@ -74,7 +74,7 @@
     {
       "id": "b1",
       "type": "reportHeader",
-      "height": 76,
+      "height": 106,
       "visible": true,
       "elements": [
         {
@@ -111,7 +111,7 @@
           "kind": "text",
           "x": 72,
           "y": 6,
-          "w": 500,
+          "w": 530,
           "h": 30,
           "text": "Orders by country",
           "format": {
@@ -139,7 +139,7 @@
           "kind": "text",
           "x": 72,
           "y": 38,
-          "w": 600,
+          "w": 530,
           "h": 20,
           "text": "dbo.SalesByCountry · Country: {iif(@Country == \"\", \"all\", @Country)} · from {@MinAmount}",
           "format": {
@@ -160,6 +160,38 @@
             "borderWidth": 0,
             "borderColor": "#333333",
             "padding": 2
+          }
+        },
+        {
+          "id": "elQr",
+          "kind": "qrcode",
+          "x": 616,
+          "y": 2,
+          "w": 102,
+          "h": 102,
+          "text": "{ReportUrl}",
+          "format": {
+            "kind": "none",
+            "decimals": 2,
+            "currency": "USD"
+          },
+          "style": {
+            "fontFamily": "Segoe UI, Arial, sans-serif",
+            "fontSize": 11,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "color": "#000000",
+            "background": "transparent",
+            "align": "center",
+            "vAlign": "middle",
+            "borderWidth": 0,
+            "borderColor": "#333333",
+            "padding": 0
+          },
+          "qr": {
+            "errorCorrection": "L",
+            "color": "#000000"
           }
         }
       ]

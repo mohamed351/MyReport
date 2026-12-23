@@ -132,8 +132,10 @@ public static class DocumentBuilder
         };
     }
 
-    public static ViewDocument Build(ReportDefinition report, IReadOnlyList<Row> rows, IReadOnlyDictionary<string, object?> ps, object? root, ITextMeasurer measurer)
+    /// <param name="baseDirectory">The report's folder, for pictures given as file names (QR codes that hold the PDF).</param>
+    public static ViewDocument Build(ReportDefinition report, IReadOnlyList<Row> rows, IReadOnlyDictionary<string, object?> ps, object? root, ITextMeasurer measurer, string? baseDirectory = null)
     {
+        report = Localization.Apply(report, ps); // the language chosen by @Language: translated texts, mirrored for right to left
         var layout = new Paginator(measurer).Paginate(report, rows, ps, root);
         var wm = report.Watermark ?? new Watermark();
         var bg = report.Background ?? new PageBackground();
@@ -181,7 +183,7 @@ public static class DocumentBuilder
         }
 
         var docCtx = new EvalContext { ReportName = report.Name, Params = ps, Root = root };
-        return new ViewDocument
+        var doc = new ViewDocument
         {
             Report = report, Pages = pages, Bookmarks = bookmarks, Watermark = wm, Background = bg,
             RowCount = layout.Sum(p => p.Rows.Count),
@@ -189,5 +191,8 @@ public static class DocumentBuilder
             BackgroundImage = Images.Resolve(bg.Image, docCtx),
             WatermarkImage = Images.Resolve(wm.Image, docCtx),
         };
+        // QR codes that hold the link, the PDF of this document or its data: made now that the pages are known
+        QrContents.Apply(doc, rows, ps, root);
+        return doc;
     }
 }

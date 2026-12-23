@@ -126,7 +126,9 @@ export class BarcodeViewComponent {
         @if (m.error) {
           <text [attr.x]="el().w / 2" [attr.y]="el().h / 2" text-anchor="middle" font-size="11" fill="#c4372f">{{ m.error }}</text>
         } @else {
-          <path [attr.d]="m.d" [attr.fill]="el().qr?.color || '#000000'" shape-rendering="crispEdges" />
+          <svg [attr.x]="m.x" [attr.y]="m.y" [attr.width]="m.side" [attr.height]="m.side" [attr.viewBox]="m.box" shape-rendering="crispEdges">
+            <path [attr.d]="m.d" [attr.fill]="el().qr?.color || '#000000'" />
+          </svg>
         }
       }
     </svg>
@@ -138,16 +140,21 @@ export class QrViewComponent {
   readonly model = computed(() => {
     const el = this.el();
     const res = encodeQr(this.value(), el.qr?.errorCorrection ?? 'M');
-    if (res.error) return { error: res.error, d: '' };
+    if (res.error) return { error: res.error, d: '', x: 0, y: 0, side: 0, box: '' };
+    // Drawn in module units (one unit = one module) and scaled by the viewBox: every edge falls on the same grid,
+    // so no seams between modules at any zoom or print resolution. Dark runs of a row are one rectangle.
     const quiet = 4;
-    const cell = Math.min(el.w, el.h) / (res.size + quiet * 2);
-    const ox = (el.w - cell * res.size) / 2;
-    const oy = (el.h - cell * res.size) / 2;
-    const c3 = +cell.toFixed(3);
+    const n = res.size;
+    const side = Math.min(el.w, el.h);
     let d = '';
-    for (let r = 0; r < res.size; r++)
-      for (let c = 0; c < res.size; c++)
-        if (res.modules[r][c]) d += `M${+(ox + c * cell).toFixed(3)},${+(oy + r * cell).toFixed(3)}h${c3}v${c3}h${-c3}Z`;
-    return { error: '', d };
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++) {
+        if (!res.modules[r][c]) continue;
+        let len = 1;
+        while (c + len < n && res.modules[r][c + len]) len++;
+        d += `M${c} ${r}h${len}v1h-${len}z`;
+        c += len - 1;
+      }
+    return { error: '', d, x: (el.w - side) / 2, y: (el.h - side) / 2, side, box: `${-quiet} ${-quiet} ${n + quiet * 2} ${n + quiet * 2}` };
   });
 }

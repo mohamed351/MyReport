@@ -194,14 +194,23 @@ public static class Barcodes
     public static Result Encode(string symbology, string value) => symbology == "ean13" ? EncodeEan13(value) : EncodeCode128(value);
 }
 
-/// <summary>QR codes (UTF-8, so Arabic text scans correctly).</summary>
+/// <summary>
+/// QR codes: text as UTF-8 (so Arabic text scans correctly). A value starting with "!" is a message shown instead of a code.
+/// </summary>
 public static class QrCodes
 {
     public sealed record Result(bool[,] Modules, int Size, string? Error = null);
 
+    /// <summary>The most bytes one QR code (version 40) holds at each error correction level.</summary>
+    public static int Capacity(string level) => level switch { "L" => 2953, "Q" => 1663, "H" => 1273, _ => 2331 };
+
+    /// <summary>The content options of a QR code element (QrSpec.Content).</summary>
+    public static readonly string[] Contents = ["text", "link", "data"];
+
     public static Result Encode(string value, string level)
     {
         if (value == "") return new(new bool[0, 0], 0, "Empty value");
+        if (value.StartsWith("!", StringComparison.Ordinal)) return new(new bool[0, 0], 0, value[1..]); // a message instead of a code
         try
         {
             var ecc = level switch { "L" => QRCodeGenerator.ECCLevel.L, "Q" => QRCodeGenerator.ECCLevel.Q, "H" => QRCodeGenerator.ECCLevel.H, _ => QRCodeGenerator.ECCLevel.M };
@@ -218,7 +227,7 @@ public static class QrCodes
         }
         catch
         {
-            return new(new bool[0, 0], 0, "Value too long for a QR code");
+            return new(new bool[0, 0], 0, $"Too long for a QR code ({System.Text.Encoding.UTF8.GetByteCount(value):N0} bytes; at most {Capacity(level):N0} at level {level})");
         }
     }
 }

@@ -25,6 +25,7 @@ const SPECIALS: { label: string; template: string }[] = [
   { label: 'Current date/time', template: '{Now}' },
   { label: 'Row number', template: '{RowNumber}' },
   { label: 'Report name', template: '{ReportName}' },
+  { label: 'Document link (PDF, for a QR code)', template: '{ReportUrl}' },
   { label: 'Record count', template: '{count()}' },
 ];
 

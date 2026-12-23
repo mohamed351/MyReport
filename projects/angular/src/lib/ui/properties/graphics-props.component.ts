@@ -165,6 +165,27 @@ export class BarcodePropsComponent extends SpecEditor {
     @let q = el().qr!;
     <section>
       <h4>QR code</h4>
+      <label class="prop-row"><span>Content</span>
+        <div class="prop-value">
+          <select [ngModel]="q.content ?? 'text'" (ngModelChange)="edit(setContent($event))">
+            <option value="text">Text — the element's text</option>
+            <option value="link">Link — PDF on the report server</option>
+            <option value="data">Data — link with the data (render server)</option>
+          </select>
+        </div>
+      </label>
+      @switch (q.content ?? 'text') {
+        @case ('link') { <p class="hint">Scanning opens this document's PDF (signed link, made by the report server). Print it at least 3 cm wide.</p> }
+        @case ('data') {
+          <p class="hint">A link to the render server that carries this document's data (parameters and rows, compressed and signed). Any phone camera opens it; the render server draws the document and gives its PDF. Made by the report server or the desktop designer.</p>
+          <label class="prop-row"><span>Server</span>
+            <div class="prop-value"><input [ngModel]="q.server ?? ''" placeholder="Default (app setting)" (ngModelChange)="edit(setServer($event))" /></div>
+          </label>
+          <label class="prop-row"><span>Report</span>
+            <div class="prop-value"><input [ngModel]="q.report ?? ''" placeholder="The report's name" (ngModelChange)="edit(setReport($event))" /></div>
+          </label>
+        }
+      }
       <label class="prop-row"><span>Error level</span>
         <div class="prop-value">
           <select [ngModel]="q.errorCorrection" (ngModelChange)="edit(setLevel($event))">
@@ -183,6 +204,18 @@ export class BarcodePropsComponent extends SpecEditor {
 })
 export class QrPropsComponent extends SpecEditor {
   protected setLevel = (v: 'L' | 'M' | 'Q' | 'H') => (e: ReportElement) => (e.qr!.errorCorrection = v);
+  protected setContent = (v: 'text' | 'link' | 'data') => (e: ReportElement) => {
+    if (v === 'text') delete e.qr!.content;
+    else e.qr!.content = v;
+  };
+  protected setServer = (v: string) => (e: ReportElement) => {
+    if (v.trim()) e.qr!.server = v.trim();
+    else delete e.qr!.server;
+  };
+  protected setReport = (v: string) => (e: ReportElement) => {
+    if (v.trim()) e.qr!.report = v.trim();
+    else delete e.qr!.report;
+  };
   protected setColor = (v: string) => (e: ReportElement) => (e.qr!.color = v);
 }
 

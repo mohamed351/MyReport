@@ -25,6 +25,7 @@ public static class MyReportServiceCollectionExtensions
         services.TryAddSingleton<IReportStore, FileReportStore>();
         services.TryAddSingleton<IReportEngine, ReportEngine>();
         services.TryAddSingleton<IReportTokenService, ReportTokenService>();
+        services.TryAddSingleton<IReportPdfRenderer, ChromiumPdfRenderer>();
         return services;
     }
 }

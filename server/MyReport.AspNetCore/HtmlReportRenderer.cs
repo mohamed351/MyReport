@@ -30,7 +30,7 @@ public static class HtmlReportRenderer
 {
     public static string Render(ReportRunResult run, HtmlRenderOptions options, string? baseDirectory = null)
     {
-        var doc = DocumentBuilder.Build(run.Definition, run.Rows, run.Parameters, run.Root, new EstimatingTextMeasurer());
+        var doc = DocumentBuilder.Build(run.Definition, run.Rows, run.Parameters, run.Root, new EstimatingTextMeasurer(), baseDirectory);
         return Render(doc, options, baseDirectory);
     }
 
@@ -311,7 +311,13 @@ public static class HtmlReportRenderer
         var sb = new StringBuilder(Inv($"<svg xmlns=\"http://www.w3.org/2000/svg\" style=\"position:absolute;left:{(el.W - side) / 2}px;top:{(height - side) / 2}px\" width=\"{side}\" height=\"{side}\" viewBox=\"0 0 {qr.Size} {qr.Size}\" shape-rendering=\"crispEdges\"><path fill=\"{CssValue(spec.Color)}\" d=\""));
         for (var y = 0; y < qr.Size; y++)
         for (var x = 0; x < qr.Size; x++)
-            if (qr.Modules[y, x]) sb.Append(Inv($"M{x} {y}h1v1h-1z"));
+        {
+            if (!qr.Modules[y, x]) continue;
+            var len = 1; // a row's dark run is one rectangle
+            while (x + len < qr.Size && qr.Modules[y, x + len]) len++;
+            sb.Append(Inv($"M{x} {y}h{len}v1h-{len}z"));
+            x += len - 1;
+        }
         return sb.Append("\"/></svg>").ToString();
     }
 

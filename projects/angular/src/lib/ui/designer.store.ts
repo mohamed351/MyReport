@@ -2,7 +2,7 @@ import { Injectable, computed, effect, signal, untracked } from '@angular/core';
 import type { Band, DataSourceDef, DataSourceType, ReportDefinition, ReportElement } from '../model/types';
 import { newReport } from '../model/defaults';
 import { hasSource, loadData, loadFromServer, type FieldInfo, type ServerSource } from '../engine/dataSources';
-import { documentFields, type Row } from '../engine/expressions';
+import { documentFields, REPORT_URL_KEY, type Row } from '../engine/expressions';
 import { applyParamsToDataSource, resolveParams } from '../engine/parameters';
 
 export interface Selection {
@@ -151,13 +151,27 @@ export class DesignerStore {
   /** Values typed in the preview's parameter bar (raw text), on top of host values and defaults. */
   readonly paramInput = signal<Record<string, unknown>>({});
   /** Effective, typed parameter values. */
-  readonly params = computed(() => resolveParams(this.report(), { ...this.externalParams(), ...this.paramInput(), ...this.lockedParams() }));
+  readonly params = computed(() => {
+    const p = resolveParams(this.report(), { ...this.externalParams(), ...this.paramInput(), ...this.lockedParams() });
+    // the document link for {ReportUrl}: the server's, or one the host passes as params['$ReportUrl']
+    const url = this.reportUrl() ?? this.externalParams()[REPORT_URL_KEY];
+    if (url) p[REPORT_URL_KEY] = url;
+    return p;
+  });
+  /** This document's PDF link from the report server (ReportUrl). A new one comes with every run: not a reload reason. */
+  readonly reportUrl = signal<string | undefined>(undefined);
+  /** QR contents the report server made (a PDF inside the code, the data as JSON), by "mode:level". */
+  readonly serverQr = signal<Record<string, string> | undefined>(undefined);
   /** The data source actually used: the report's own, or the host's override. */
   readonly effectiveDataSource = computed(() => overrideDataSource(this.report().dataSource, this.dataOverride()));
   /** Data source with {@Param} placeholders filled in; reloads when they change. */
   private readonly dsKey = computed(() => JSON.stringify(applyParamsToDataSource(this.effectiveDataSource(), this.params())));
   /** Parameter values sent to a report server: what the host and the user gave, typed where the report declares them. */
-  private readonly serverParams = computed(() => ({ ...this.externalParams(), ...this.paramInput(), ...this.params() }));
+  private readonly serverParams = computed(() => {
+    const all: Record<string, unknown> = { ...this.externalParams(), ...this.paramInput(), ...this.params() };
+    for (const k of Object.keys(all)) if (k.startsWith('$')) delete all[k]; // the server's own values (ReportUrl)
+    return all;
+  });
   /** What the data depends on: the data source (browser) or the server request (server mode). */
   private readonly loadKey = computed(() => {
     const s = this.server();
@@ -236,6 +250,8 @@ export class DesignerStore {
             const next = this.loadKey();
             this.skipKey = next !== key ? next : null;
           }
+          this.reportUrl.set(res.reportUrl);
+          this.serverQr.set(res.qr);
           this.data.set({ rows: res.rows, fields: res.fields, status: 'ready', root: res.root, docFields: documentFields(res.root) });
         })
         .catch((e) => {

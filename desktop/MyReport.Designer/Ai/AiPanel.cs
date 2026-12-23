@@ -24,6 +24,21 @@ public sealed class AiPanel : UserControl
     /// <summary>Puts the assistant's report in place as one undo step.</summary>
     public Action<ReportDefinition>? Apply { get; set; }
     public Action? Undo { get; set; }
+    /// <summary>Opens the business-case discovery, optionally sending it a first message.</summary>
+    public Action<string?>? Discover
+    {
+        get => _discover;
+        set { _discover = value; if (_history.Count == 0 && _cts == null) ShowWelcome(); }
+    }
+    private Action<string?>? _discover;
+    /// <summary>Opens “design from a paper, picture or PDF”, optionally with a file already chosen (dropped on the panel).</summary>
+    public Action<string?>? DesignFromFile
+    {
+        get => _designFromFile;
+        set { _designFromFile = value; if (_history.Count == 0 && _cts == null) ShowWelcome(); }
+    }
+    private Action<string?>? _designFromFile;
+    private static readonly string[] DesignFileExtensions = [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".pdf"];
 
     private static readonly string[] Ideas =
     [
@@ -46,12 +61,25 @@ public sealed class AiPanel : UserControl
         settings.Dock = DockStyle.Right;
         var clear = Theme.IconButton(Theme.G.Delete, "Start a new conversation", Clear);
         clear.Dock = DockStyle.Right;
+        var attach = Theme.IconButton('\uE723', "Design from a paper, picture or PDF: the AI recreates the same design (or drop the file here)", () => DesignFromFile?.Invoke(null));
+        attach.Dock = DockStyle.Right;
         var sparkle = new PictureBox { Image = Theme.Icon(Theme.G.Sparkle, Theme.Accent, 18), Size = new Size(22, 32), SizeMode = PictureBoxSizeMode.CenterImage, Dock = DockStyle.Left };
         header.Controls.Add(_model);
         _model.Dock = DockStyle.Fill;
         header.Controls.Add(sparkle);
+        header.Controls.Add(attach);
         header.Controls.Add(clear);
         header.Controls.Add(settings);
+
+        // a picture or PDF dropped on the panel: design from it
+        string? DroppedFile(DragEventArgs e) => e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files
+            && DesignFileExtensions.Contains(Path.GetExtension(files[0]).ToLowerInvariant()) ? files[0] : null;
+        foreach (Control target in new Control[] { this, _chat })
+        {
+            target.AllowDrop = true; // drag events don't bubble: the chat area takes them too
+            target.DragEnter += (_, e) => e.Effect = DesignFromFile != null && _cts == null && DroppedFile(e) != null ? DragDropEffects.Copy : DragDropEffects.None;
+            target.DragDrop += (_, e) => { if (DroppedFile(e) is { } file) BeginInvoke(() => DesignFromFile?.Invoke(file)); };
+        }
         header.Paint += (_, e) => { using var p = new Pen(Theme.Border); e.Graphics.DrawLine(p, 0, header.Height - 1, header.Width, header.Height - 1); };
 
         // input box with the send button, in a rounded frame
@@ -113,6 +141,10 @@ public sealed class AiPanel : UserControl
             chip.Click += async (_, _) => { _input.Text = idea; await SendAsync(); };
             _suggestions.Controls.Add(chip);
         }
+        if (DesignFromFile != null)
+            _suggestions.Controls.Add(ChatUi.Chip("📄 Same design as a paper, picture or PDF", () => DesignFromFile(null), strong: true));
+        if (Discover != null)
+            _suggestions.Controls.Add(ChatUi.Chip("✨ Discover reports for my business (AI discovery)", () => Discover(null), strong: true));
         _chat.Controls.Add(_suggestions);
         FitBubbles();
     }
@@ -125,6 +157,54 @@ public sealed class AiPanel : UserControl
     }
 
     public void FocusInput() => BeginInvoke(() => _input.Focus());
+
+    /// <summary>Sends a request as if typed (the discovery's adaptation of a template). Nothing happens while busy.</summary>
+    public Task AskAsync(string request)
+    {
+        if (_cts != null || string.IsNullOrWhiteSpace(request)) return Task.CompletedTask;
+        _input.Text = request;
+        return SendAsync();
+    }
+
+    /// <summary>After a discovery solution is opened: a message with the next topics to discover, each one a click away.</summary>
+    public void ShowDiscoverMore(string text, IReadOnlyList<string> ideas)
+    {
+        if (_chat.Controls.Contains(_suggestions)) _chat.Controls.Remove(_suggestions);
+        var bubble = Bubble(false, text);
+        var chips = new FlowLayoutPanel { AutoSize = true, WrapContents = true, BackColor = bubble.BackColor, Margin = new Padding(0, 6, 0, 0) };
+        foreach (var idea in ideas) chips.Controls.Add(ChatUi.Chip("✨ " + idea, () => Discover?.Invoke(idea)));
+        chips.Controls.Add(ChatUi.Chip("Continue the discovery…", () => Discover?.Invoke(null), strong: true));
+        bubble.Controls.Add(chips);
+        _chat.Controls.Add(bubble);
+        FitBubbles();
+        ScrollToEnd();
+    }
+
+    /// <summary>After a design was made from a file: what the AI recognised, what to check, and refinements a click away.</summary>
+    public void ShowDesignedFromFile(string file, string explanation, IReadOnlyList<string> problems, bool replacedDesign)
+    {
+        if (_chat.Controls.Contains(_suggestions)) _chat.Controls.Remove(_suggestions);
+        _chat.Controls.Add(Bubble(true, $"📄 Make the same design as “{file}”"));
+        var words = (explanation != "" ? explanation + "\n\n" : "") +
+            (replacedDesign ? "✓ The design is in place, with your data." : "✓ The design is open as a new report, with the values read from the document as sample data.") +
+            " Compare it with the original in the preview, then tell me what to adjust.";
+        var bubble = Bubble(false, words);
+        if (replacedDesign)
+        {
+            var undo = new LinkLabel { Text = "Undo", AutoSize = true, LinkColor = Theme.Accent, Font = Theme.Small, Margin = new Padding(0, 6, 0, 0) };
+            undo.LinkClicked += (_, _) => { Undo?.Invoke(); undo.Enabled = false; undo.Text = "Undone"; };
+            bubble.Controls.Add(undo);
+        }
+        if (problems.Count > 0) AddNote(bubble, "Check: " + string.Join("\n", problems), Theme.Danger);
+        var chips = new FlowLayoutPanel { AutoSize = true, WrapContents = true, BackColor = bubble.BackColor, Margin = new Padding(0, 6, 0, 0) };
+        foreach (var idea in new[] { "Fix overlapping and misaligned elements", "Match the fonts and spacing more closely", "Add a total and page numbers", "Make it bilingual (English and Arabic)" })
+            chips.Controls.Add(ChatUi.Chip(idea, () => _ = AskAsync(idea)));
+        bubble.Controls.Add(chips);
+        _chat.Controls.Add(bubble);
+        _history.Add(new ChatTurn($"Make the same design as the file “{file}”.", words));
+        FitBubbles();
+        ScrollToEnd();
+    }
 
     public void OpenSettingsFromMenu() => OpenSettings();
 

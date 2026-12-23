@@ -17,6 +17,8 @@ public sealed class ReportTicket
     public string? Provider { get; set; }
     /// <summary>Parameter values the viewer can't change (e.g. the signed-in customer's id).</summary>
     public Dictionary<string, string?>? LockedParameters { get; set; }
+    /// <summary>One exact document (a ReportUrl link): parameters sent with the request are ignored, the rest keep their defaults.</summary>
+    public bool? Fixed { get; set; }
 }
 
 /// <summary>Creates and reads viewer tokens (ASP.NET Core Data Protection, time-limited).</summary>
@@ -32,7 +34,10 @@ internal sealed class ReportTokenService(IDataProtectionProvider provider, IOpti
     private readonly ITimeLimitedDataProtector _protector = provider.CreateProtector("MyReport.AspNetCore.ViewerToken.v1").ToTimeLimitedDataProtector();
 
     public string Create(ReportTicket ticket, TimeSpan? lifetime = null) =>
-        _protector.Protect(JsonSerializer.Serialize(ticket), lifetime ?? options.Value.TokenLifetime);
+        _protector.Protect(JsonSerializer.Serialize(ticket, Compact), lifetime ?? options.Value.TokenLifetime);
+
+    // empty fields left out: tokens also go in QR codes (ReportUrl), where every byte makes the code denser
+    private static readonly JsonSerializerOptions Compact = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
     public ReportTicket Read(string token)
     {

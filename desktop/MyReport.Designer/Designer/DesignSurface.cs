@@ -140,6 +140,8 @@ public sealed class DesignSurface : Control
     {
         switch (el.Kind)
         {
+            case "qrcode" when QrContents.Mode(el) != "text":
+                return "https://example.com"; // the link, the PDF or the data exist once the report runs: a sample code meanwhile
             case "barcode" or "qrcode":
             {
                 var v = Expressions.Render(el.Text, ctx, el.Format);

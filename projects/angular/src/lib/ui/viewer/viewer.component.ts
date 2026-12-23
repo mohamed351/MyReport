@@ -294,7 +294,7 @@ export class ViewerComponent {
     return (this.store.report().parameters ?? []).filter((p) => p.name && !locked.includes(p.name.toLowerCase()));
   });
 
-  protected readonly doc = computed(() => buildDocument(this.store.report(), this.store.data().rows, this.store.params(), this.store.data().root));
+  protected readonly doc = computed(() => buildDocument(this.store.report(), this.store.data().rows, this.store.params(), this.store.data().root, this.store.serverQr()));
   protected readonly pageCount = computed(() => this.doc().pages.length);
   protected readonly shownPages = computed(() => {
     const pages = this.doc().pages;
