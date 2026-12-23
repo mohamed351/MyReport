@@ -3,6 +3,7 @@ import { defaultBackground, defaultWatermark } from '../../model/defaults';
 import { contextFor, paginate, type PlacedElement } from '../../engine/renderer';
 import { evaluate, getPath, renderTemplate, truthy, type EvalContext, type Row } from '../../engine/expressions';
 import { resolveImage } from '../../engine/images';
+import { mapPoints, type MapPoint } from '../../engine/map';
 import type { TableRenderData } from '../../engine/table';
 import type { ParamValues } from '../../engine/parameters';
 import { applyRowStyle, hasRowRules, rowBackground, rowRadius, rowStyleFor } from '../../engine/rowRules';
@@ -13,6 +14,8 @@ export interface ViewItem {
   key: string;
   el: ReportElement;
   rows?: Row[];
+  /** Maps: the evaluated markers. */
+  mapPoints?: MapPoint[];
   top: number;
   height: number;
   content: string;
@@ -101,10 +104,11 @@ function evaluateItem(
   ctx: EvalContext,
   lastValue: Map<string, string>,
   rowStyle: RowRule | undefined,
+  detail = false,
 ): ViewItem {
   let el: ReportElement = applyRowStyle(it.el, rowStyle);
   // Images: a URL, a file, base64 text or bytes from the data (a database image column), turned into something <img> shows.
-  let content = ['line', 'rect', 'table', 'chart'].includes(el.kind) ? '' : el.kind === 'image' ? resolveImage(el.text, ctx) : renderTemplate(el.text, ctx, el.format);
+  let content = ['line', 'rect', 'table', 'chart', 'map'].includes(el.kind) ? '' : el.kind === 'image' ? resolveImage(el.text, ctx) : renderTemplate(el.text, ctx, el.format);
 
   const opts = el.fieldOptions;
   if (opts && (el.kind === 'text' || el.kind === 'field')) {
@@ -131,7 +135,9 @@ function evaluateItem(
       : td
         ? [...(td.header ?? []), ...td.rows.flatMap((r) => r.cells), ...(td.footer ?? [])].join(' ')
         : el.chart?.title ?? content;
-  return { key, el, rows: el.kind === 'chart' ? ctx.rows : undefined, top: it.top, height: it.height, content, tableData: td, text };
+  // Maps: a map in Detail shows its row; elsewhere the rows of the band's scope.
+  const points = el.kind === 'map' && el.map ? mapPoints(el.map, detail && ctx.row ? [ctx.row] : ctx.rows, ctx) : undefined;
+  return { key, el, rows: el.kind === 'chart' ? ctx.rows : undefined, mapPoints: points, top: it.top, height: it.height, content, tableData: td, text };
 }
 
 /** Lays out and evaluates the whole report into ready-to-draw pages, plus group bookmarks. */
@@ -158,7 +164,7 @@ export function buildDocument(report: ReportDefinition, rows: Row[], params: Par
           backgroundRadius: rowRadius(rowStyle) || undefined,
           items: pb.items
             .filter((it) => holds(it.el.visibleWhen, ctx))
-            .map((it) => evaluateItem(report, `${pg.index}:${bi}:${it.el.id}`, it, ctx, lastValue, rowStyle)),
+            .map((it) => evaluateItem(report, `${pg.index}:${bi}:${it.el.id}`, it, ctx, lastValue, rowStyle, pb.band.type === 'detail')),
         };
       }),
     };

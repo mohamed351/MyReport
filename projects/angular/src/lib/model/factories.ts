@@ -1,5 +1,6 @@
 import type { Band, BandType, ReportDefinition, ReportElement } from './types';
 import { contentWidth, createBand, createElement } from './defaults';
+import { defaultMapSpec } from '../engine/map';
 
 export interface FieldRef {
   name: string;
@@ -29,6 +30,23 @@ export function createChart(x: number, y: number, w: number, fields: FieldRef[])
       showValues: false,
       showGrid: true,
       valueFormat: { kind: 'number', decimals: 0, currency: 'USD' },
+    },
+  });
+}
+
+/** A street map: latitude/longitude columns guessed from their names, the first text column as label. */
+export function createMap(x: number, y: number, w: number, fields: FieldRef[]): ReportElement {
+  const find = (re: RegExp) => fields.find((f) => re.test(f.name))?.name ?? '';
+  const label = firstOf(fields, 'string');
+  return createElement('map', x, y, {
+    w: Math.min(w, 420),
+    h: 260,
+    style: { fontSize: 11, borderWidth: 1, borderColor: '#c9d1dd' },
+    map: {
+      ...defaultMapSpec(),
+      latField: find(/^(lat|latitude|.*_lat|.*latitude)$/i),
+      lngField: find(/^(lng|lon|long|longitude|.*_lng|.*_lon|.*longitude)$/i),
+      label: label ? `{${label}}` : '',
     },
   });
 }

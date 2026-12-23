@@ -79,6 +79,7 @@ public static class ReportJson
                 if (e.Kind == "barcode") e.Barcode ??= new BarcodeSpec();
                 if (e.Kind == "qrcode") e.Qr ??= new QrSpec();
                 if (e.Kind == "crosstab") e.Crosstab ??= new CrossTabSpec();
+                if (e.Kind == "map") e.Map ??= new MapSpec();
                 if (e.Table != null) foreach (var col in e.Table.Columns) col.Format ??= new FormatSpec();
             }
         }

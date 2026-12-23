@@ -10,9 +10,10 @@ const TOOLS: { kind: 'text' | 'line' | 'rect' | 'image'; label: string; icon: st
   { kind: 'image', label: 'Image', icon: '🖼' },
 ];
 
-type DataToolKind = 'table' | 'chart' | 'crosstab' | 'barcode' | 'qrcode';
+type DataToolKind = 'table' | 'chart' | 'crosstab' | 'barcode' | 'qrcode' | 'map';
 const DATA_TOOLS: { kind: DataToolKind; label: string; icon: string; hint: string }[] = [
   { kind: 'chart', label: 'Chart', icon: '📊', hint: 'Bar, line, area, pie or doughnut chart over the rows of its band' },
+  { kind: 'map', label: 'Map', icon: '📍', hint: 'Street map with a marker per row (latitude and longitude columns); tiles load from the internet' },
   { kind: 'crosstab', label: 'Cross table', icon: '⊞', hint: 'Pivot: rows × columns of a value, with totals' },
   { kind: 'barcode', label: 'Barcode', icon: '║', hint: 'Code 128 or EAN-13; value can be a field like {OrderID}' },
   { kind: 'qrcode', label: 'QR code', icon: '▣', hint: 'QR code; value can contain fields' },

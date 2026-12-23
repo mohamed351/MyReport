@@ -137,7 +137,8 @@ internal static class Theme
             Bold = '\uE8DD', Italic = '\uE8DB', Underline = '\uE8DC', AlignLeft = '\uE8E4', AlignCenter = '\uE8E3', AlignRight = '\uE8E2',
             FontColor = '\uE8D3', Fill = '\uE790', Zoom = '\uE71E', Delete = '\uE74D', Settings = '\uE713', Send = '\uE724', Print = '\uE749',
             Pdf = '\uE9F9', Refresh = '\uE72C', Add = '\uE710', Up = '\uE70E', Down = '\uE70D', Copy = '\uE8C8', Stop = '\uE71A', Info = '\uE946',
-            Filter = '\uE71C', Sort = '\uE8CB', Columns = '\uE8FD', First = '\uE892', Prev = '\uE76B', Next = '\uE76C', Last = '\uE893';
+            Filter = '\uE71C', Sort = '\uE8CB', Columns = '\uE8FD', First = '\uE892', Prev = '\uE76B', Next = '\uE76C', Last = '\uE893',
+            MapPin = '\uE707';
     }
 
     private static readonly Dictionary<(char, int, int), Bitmap> IconCache = new();

@@ -387,12 +387,13 @@ public sealed class MainForm : Form
     [
         ("text", "Label"), ("field", "Field / formula"), ("line", "Line"), ("rect", "Rectangle"), ("image", "Image"),
         ("table", "Table"), ("chart", "Chart"), ("barcode", "Barcode"), ("qrcode", "QR code"), ("crosstab", "Cross table"),
+        ("map", "Map"),
     ];
 
     private static string ToolIcon(string kind) => kind switch
     {
         "text" => "Label", "field" => "Field", "line" => "Line", "rect" => "Box", "image" => "Image", "table" => "Table",
-        "chart" => "Chart", "barcode" => "Barcode", "qrcode" => "QR", "crosstab" => "Pivot", _ => kind,
+        "chart" => "Chart", "barcode" => "Barcode", "qrcode" => "QR", "crosstab" => "Pivot", "map" => "Map", _ => kind,
     };
 
     private static Image ToolImage(string kind, int size = 16) => kind switch
@@ -400,7 +401,7 @@ public sealed class MainForm : Form
         "text" => Theme.Icon(Theme.G.Label, null, size), "field" => Theme.Icon(Theme.G.Field, null, size), "line" => Theme.Icon(Theme.G.Line, null, size),
         "rect" => Theme.Icon(Theme.G.Box, null, size), "image" => Theme.Icon(Theme.G.Image, null, size), "table" => Theme.Icon(Theme.G.Table, null, size),
         "chart" => Theme.Icon(Theme.G.Chart, null, size), "barcode" => Theme.BarcodeIcon(size), "qrcode" => Theme.Icon(Theme.G.Qr, null, size),
-        "crosstab" => Theme.Icon(Theme.G.Crosstab, null, size), _ => Theme.Icon(Theme.G.Add, null, size),
+        "crosstab" => Theme.Icon(Theme.G.Crosstab, null, size), "map" => Theme.Icon(Theme.G.MapPin, null, size), _ => Theme.Icon(Theme.G.Add, null, size),
     };
 
     private void CheckTool(string? kind)

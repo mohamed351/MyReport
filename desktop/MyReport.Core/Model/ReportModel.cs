@@ -153,6 +153,32 @@ public sealed class ChartSpec : JsonObject
     public override string ToString() => Type;
 }
 
+/// <summary>
+/// A street map with one marker per row: latitude and longitude columns, on OpenStreetMap-style tiles
+/// ({z}/{x}/{y} URL). The tiles are fetched when the report is shown or printed (internet needed).
+/// </summary>
+[TypeConverter(typeof(ExpandableObjectConverter))]
+public sealed class MapSpec : JsonObject
+{
+    [TypeConverter(typeof(FieldNameConverter)), Description("The latitude column (-90 to 90), e.g. Lat.")]
+    public string LatField { get; set; } = "";
+    [TypeConverter(typeof(FieldNameConverter)), Description("The longitude column (-180 to 180), e.g. Lng.")]
+    public string LngField { get; set; } = "";
+    [Editor(Ed.Expression, Ed.Base), Description("Text beside each marker, e.g. {City} (empty = no labels).")]
+    public string Label { get; set; } = "";
+    [Editor(Ed.Color, Ed.Base)] public string MarkerColor { get; set; } = "#e34948";
+    [Description("Marker diameter in pixels.")] public double MarkerSize { get; set; } = 12;
+    [Description("Tile server: a URL with {z}, {x} and {y} (and optionally {s} for a, b, c). Default: OpenStreetMap.")]
+    public string TileUrl { get; set; } = MyReport.Engine.Maps.DefaultTileUrl;
+    [Description("The tile provider's credit, shown in the corner (required by OpenStreetMap).")]
+    public string Attribution { get; set; } = MyReport.Engine.Maps.DefaultAttribution;
+    [Description("0 = zoom to fit all markers; 1 (world) to 19 (street) = a fixed zoom centred on the markers.")]
+    public int Zoom { get; set; }
+    [Description("The closest zoom when fitting (a single marker would otherwise zoom to the street).")]
+    public int MaxZoom { get; set; } = 15;
+    public override string ToString() => LatField != "" ? $"{LatField}, {LngField}" : "(no fields)";
+}
+
 [TypeConverter(typeof(ExpandableObjectConverter))]
 public sealed class BarcodeSpec : JsonObject
 {
@@ -210,6 +236,7 @@ public sealed class ReportElement : JsonObject
     [Category("Element")] public BarcodeSpec? Barcode { get; set; }
     [Category("Element")] public QrSpec? Qr { get; set; }
     [Category("Element")] public CrossTabSpec? Crosstab { get; set; }
+    [Category("Element")] public MapSpec? Map { get; set; }
     [Category("Behavior"), Editor(Ed.Expression, Ed.Base), Description("Hidden when this is false, e.g. Amount > 100")]
     public string? VisibleWhen { get; set; }
     [Category("Behavior")] public FieldOptions? FieldOptions { get; set; }

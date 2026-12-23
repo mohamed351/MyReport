@@ -9,7 +9,7 @@ import { ExprInputComponent } from './expr-input.component';
 import { ImagePickerComponent } from './image-picker.component';
 import { FontInputComponent } from './font-input.component';
 import { ColorInputComponent } from './color-input.component';
-import { BarcodePropsComponent, ChartPropsComponent, CrosstabPropsComponent, QrPropsComponent } from './graphics-props.component';
+import { BarcodePropsComponent, ChartPropsComponent, CrosstabPropsComponent, MapPropsComponent, QrPropsComponent } from './graphics-props.component';
 
 export const FORMAT_KINDS: FormatKind[] = ['none', 'number', 'currency', 'percent', 'date', 'datetime', 'time'];
 const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
@@ -17,7 +17,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
 @Component({
   selector: 'rpt-element-props',
   standalone: true,
-  imports: [FormsModule, ExprInputComponent, ImagePickerComponent, FontInputComponent, ColorInputComponent, TablePropsComponent, ChartPropsComponent, BarcodePropsComponent, QrPropsComponent, CrosstabPropsComponent],
+  imports: [FormsModule, ExprInputComponent, ImagePickerComponent, FontInputComponent, ColorInputComponent, TablePropsComponent, ChartPropsComponent, BarcodePropsComponent, QrPropsComponent, CrosstabPropsComponent, MapPropsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let e = el();
@@ -123,6 +123,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
       @case ('barcode') { @if (e.barcode) { <rpt-barcode-props [el]="e" /> } }
       @case ('qrcode') { @if (e.qr) { <rpt-qr-props [el]="e" /> } }
       @case ('crosstab') { @if (e.crosstab) { <rpt-crosstab-props [el]="e" /> } }
+      @case ('map') { @if (e.map) { <rpt-map-props [el]="e" /> } }
     }
 
     @if (isText()) {

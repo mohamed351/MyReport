@@ -10,7 +10,7 @@ export type BandType =
   | 'pageFooter'
   | 'reportFooter';
 
-export type ElementKind = 'text' | 'field' | 'line' | 'rect' | 'image' | 'table' | 'chart' | 'barcode' | 'qrcode' | 'crosstab';
+export type ElementKind = 'text' | 'field' | 'line' | 'rect' | 'image' | 'table' | 'chart' | 'barcode' | 'qrcode' | 'crosstab' | 'map';
 export type HAlign = 'left' | 'center' | 'right';
 export type VAlign = 'top' | 'middle' | 'bottom';
 
@@ -64,6 +64,8 @@ export interface ReportElement {
   qr?: QrSpec;
   /** Only for kind 'crosstab'. */
   crosstab?: CrossTabSpec;
+  /** Only for kind 'map'. */
+  map?: MapSpec;
   /** Expression; the element is hidden when it evaluates to false, e.g. "Amount > 100". */
   visibleWhen?: string;
   /** Extra options for labels and fields. */
@@ -301,6 +303,28 @@ export interface PageBackground {
 
 export type AggregateKind = 'sum' | 'count' | 'avg' | 'min' | 'max';
 export type ChartType = 'bar' | 'hbar' | 'line' | 'area' | 'pie' | 'doughnut';
+
+/**
+ * A street map with one marker per row (latitude / longitude columns) on OpenStreetMap-style tiles.
+ * The tiles load from the tile server when the report is shown (internet needed).
+ */
+export interface MapSpec {
+  latField: string;
+  lngField: string;
+  /** Text beside each marker, e.g. "{City}" ('' = no labels). */
+  label: string;
+  markerColor: string;
+  /** Marker diameter in px. */
+  markerSize: number;
+  /** Tile URL with {z}, {x}, {y} (and optionally {s}). */
+  tileUrl: string;
+  /** The tile provider's credit, shown in the corner (required by OpenStreetMap). */
+  attribution: string;
+  /** 0 = fit all markers; 1 (world) to 19 (street) = fixed zoom centred on the markers. */
+  zoom: number;
+  /** The closest zoom when fitting. */
+  maxZoom: number;
+}
 
 /** A chart over the rows in its band's scope, grouped by a category field. */
 export interface ChartSpec {

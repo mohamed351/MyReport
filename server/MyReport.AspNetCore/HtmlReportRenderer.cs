@@ -88,6 +88,9 @@ public static class HtmlReportRenderer
         ".rpt-txt{display:flex;white-space:pre-wrap;word-break:break-word;line-height:1.2}.rpt-txt>span{max-width:100%}" +
         ".rpt-bg{position:absolute;inset:0;overflow:hidden;pointer-events:none}.rpt-bg img{position:absolute;max-width:none}" +
         ".rpt-wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;z-index:5}.rpt-wm span{white-space:nowrap;line-height:1}" +
+        ".rpt-map{background:#e9eef2}.rpt-map img{position:absolute;max-width:none}.rpt-mk{position:absolute;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45)}" +
+        ".rpt-mkl{position:absolute;white-space:nowrap;line-height:1.2;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff}" +
+        ".rpt-attr{position:absolute;right:0;bottom:0;background:rgba(255,255,255,.8);color:#333;font:9px Arial,sans-serif;padding:1px 4px}" +
         ".rpt-row{position:absolute;left:0;right:0;display:flex}.rpt-cell{overflow:hidden;display:flex;align-items:center;white-space:pre-wrap;word-break:break-word;line-height:1.2}.rpt-cell>span{width:100%}" +
         "@media print{body{background:#fff}.rpt-pages{padding:0;gap:0;display:block}.rpt-page{box-shadow:none;break-after:page}.rpt-page:last-child{break-after:auto}.rpt-noprint{display:none}}";
 
@@ -204,7 +207,31 @@ public static class HtmlReportRenderer
             case "qrcode":
                 sb.Append("<div class=\"rpt-el\" style=\"").Append(box).Append("\">").Append(QrSvg(el, it.Content, it.Height)).Append("</div>");
                 break;
+            case "map":
+                if (el.Map != null) Map(sb, el, el.Map, it.MapPoints ?? [], it.Height, box);
+                break;
         }
+    }
+
+    /// <summary>Tiles as &lt;img&gt; (the browser fetches them), markers and labels on top, the credit in the corner.</summary>
+    private static void Map(StringBuilder sb, ReportElement el, MapSpec spec, IReadOnlyList<MapPoint> points, double height, string box)
+    {
+        var s = el.Style;
+        var layout = Maps.Layout(spec, points, el.W, height);
+        sb.Append("<div class=\"rpt-el rpt-map\" style=\"").Append(box).Append(Font(s)).Append(Border(s, el.Dash)).Append("\">");
+        foreach (var t in layout.Tiles)
+        {
+            if (!t.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !t.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) break;
+            sb.Append(Inv($"<img alt=\"\" src=\"{Enc(t.Url)}\" style=\"left:{t.Left}px;top:{t.Top}px;width:{t.Size}px;height:{t.Size}px\">"));
+        }
+        var r = Math.Max(2, spec.MarkerSize / 2);
+        foreach (var m in layout.Markers)
+        {
+            sb.Append(Inv($"<div class=\"rpt-mk\" style=\"left:{m.X - r}px;top:{m.Y - r}px;width:{2 * r}px;height:{2 * r}px;background:{CssValue(spec.MarkerColor)}\"></div>"));
+            if (m.Label != "") sb.Append(Inv($"<span class=\"rpt-mkl\" style=\"left:{m.X + r + 3}px;top:{m.Y - s.FontSize * 0.65}px\">")).Append(Enc(m.Label)).Append("</span>");
+        }
+        if (spec.Attribution.Trim() != "") sb.Append("<span class=\"rpt-attr\">").Append(Enc(spec.Attribution)).Append("</span>");
+        sb.Append("</div>");
     }
 
     private static void Table(StringBuilder sb, ReportElement el, TableSpec t, TableRenderData d, string box)

@@ -12,6 +12,8 @@ public sealed class ViewItem
     public double Height { get; init; }
     public string Content { get; init; } = "";
     public TableRenderData? TableData { get; init; }
+    /// <summary>Maps: the markers (a map in Detail shows its row; elsewhere the rows of the band's scope).</summary>
+    public List<MapPoint>? MapPoints { get; init; }
 }
 
 public sealed class ViewBand
@@ -90,10 +92,10 @@ public static class DocumentBuilder
         };
     }
 
-    private static ViewItem EvaluateItem(ReportDefinition report, PlacedElement it, EvalContext ctx, Dictionary<string, string> lastValue, RowRule? rowStyle)
+    private static ViewItem EvaluateItem(ReportDefinition report, PlacedElement it, EvalContext ctx, Dictionary<string, string> lastValue, RowRule? rowStyle, bool detail = false)
     {
         var el = RowRules.Apply(it.El, rowStyle);
-        var content = el.Kind is "line" or "rect" or "table" or "chart" or "crosstab" ? ""
+        var content = el.Kind is "line" or "rect" or "table" or "chart" or "crosstab" or "map" ? ""
             : el.Kind == "image" ? Images.Resolve(el.Text, ctx) // URL, file, base64 or database bytes
             : Expressions.Render(el.Text, ctx, el.Format);
         var opts = el.FieldOptions;
@@ -126,6 +128,7 @@ public static class DocumentBuilder
         {
             El = el, Top = it.Top, Height = it.Height, Content = content, TableData = TableData(report, it, ctx),
             Rows = el.Kind is "chart" or "crosstab" ? ctx.Rows : null,
+            MapPoints = el.Kind == "map" && el.Map != null ? Maps.Points(el.Map, detail && ctx.Row != null ? [ctx.Row] : ctx.Rows, ctx) : null,
         };
     }
 
@@ -154,7 +157,7 @@ public static class DocumentBuilder
                         Top = pb.Top, Height = pb.Height,
                         Background = RowRules.HasBackground(rowStyle) ? rowStyle!.Background : null,
                         BackgroundRadius = RowRules.Radius(rowStyle),
-                        Items = pb.Items.Where(it => Holds(it.El.VisibleWhen, ctx)).Select(it => EvaluateItem(report, it, ctx, lastValue, rowStyle)).ToList(),
+                        Items = pb.Items.Where(it => Holds(it.El.VisibleWhen, ctx)).Select(it => EvaluateItem(report, it, ctx, lastValue, rowStyle, pb.Band.Type == "detail")).ToList(),
                     };
                 }).ToList(),
             };

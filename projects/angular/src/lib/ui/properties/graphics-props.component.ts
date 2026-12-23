@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import type { AggregateKind, ChartType, FormatKind, ReportElement } from '../../model/types';
 import { MAX_SERIES } from '../../engine/chart';
 import { DesignerStore, findElement } from '../designer.store';
+import { ColorInputComponent } from './color-input.component';
 
 const AGGREGATES: AggregateKind[] = ['sum', 'count', 'avg', 'min', 'max'];
 const VALUE_FORMATS: FormatKind[] = ['none', 'number', 'currency', 'percent'];
@@ -257,4 +258,55 @@ export class CrosstabPropsComponent extends SpecEditor {
   protected setDecimals = (n: number) => this.edit((e) => (e.crosstab!.valueFormat.decimals = Math.min(10, Math.round(n))));
   protected setHeaderH = (n: number) => this.edit((e) => (e.crosstab!.headerHeight = Math.max(8, n)));
   protected setRowH = (n: number) => this.edit((e) => (e.crosstab!.rowHeight = Math.max(8, n)));
+}
+
+@Component({
+  selector: 'rpt-map-props',
+  standalone: true,
+  imports: [FormsModule, ColorInputComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @let m = el().map!;
+    <section>
+      <h4>Map</h4>
+      <label class="prop-row"><span>Latitude</span>
+        <div class="prop-value"><input list="field-names" [ngModel]="m.latField" placeholder="Field, e.g. Lat" (ngModelChange)="edit(set('latField', $event))" /></div>
+      </label>
+      <label class="prop-row"><span>Longitude</span>
+        <div class="prop-value"><input list="field-names" [ngModel]="m.lngField" placeholder="Field, e.g. Lng" (ngModelChange)="edit(set('lngField', $event))" /></div>
+      </label>
+      <label class="prop-row"><span>Label</span>
+        <div class="prop-value"><input [ngModel]="m.label" placeholder="e.g. {City} (empty = none)" (ngModelChange)="edit(set('label', $event))" /></div>
+      </label>
+      <div class="prop-row"><span>Marker</span>
+        <div class="prop-value">
+          <rpt-color-input [value]="m.markerColor" (valueChange)="edit(set('markerColor', $event))" />
+          <input type="number" min="4" max="40" style="width:52px" title="Size (px)" [ngModel]="m.markerSize" (ngModelChange)="positive($event, setSize)" />
+        </div>
+      </div>
+      <label class="prop-row" title="0 = zoom to fit all markers"><span>Zoom</span>
+        <div class="prop-value">
+          <select [ngModel]="'' + m.zoom" (ngModelChange)="edit(set('zoom', +$event))">
+            <option value="0">Fit markers</option>
+            @for (z of zooms; track z) { <option [value]="'' + z">{{ z }} {{ zoomName(z) }}</option> }
+          </select>
+        </div>
+      </label>
+      <label class="prop-row"><span>Tile server</span>
+        <div class="prop-value"><input [ngModel]="m.tileUrl" placeholder="https://tile.openstreetmap.org/{z}/{x}/{y}.png" (ngModelChange)="edit(set('tileUrl', $event))" /></div>
+      </label>
+      <label class="prop-row"><span>Credit</span>
+        <div class="prop-value"><input [ngModel]="m.attribution" (ngModelChange)="edit(set('attribution', $event))" /></div>
+      </label>
+      <p class="hint">One marker per row: in Detail the row's own; in a header, footer or group band all its rows. Tiles load from the internet when the report is shown; keep the tile provider's credit.</p>
+    </section>
+  `,
+})
+export class MapPropsComponent extends SpecEditor {
+  protected readonly zooms = Array.from({ length: 19 }, (_, i) => i + 1);
+  protected set = <K extends keyof NonNullable<ReportElement['map']>>(k: K, v: NonNullable<ReportElement['map']>[K]) => (e: ReportElement) => (e.map![k] = v);
+  protected setSize = (n: number) => this.edit((e) => (e.map!.markerSize = Math.max(4, Math.min(40, n))));
+  protected zoomName(z: number): string {
+    return z <= 3 ? '(world)' : z <= 6 ? '(country)' : z <= 10 ? '(region)' : z <= 14 ? '(city)' : '(street)';
+  }
 }

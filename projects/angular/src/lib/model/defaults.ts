@@ -74,6 +74,7 @@ export function createElement(
     barcode: [200, 70],
     qrcode: [100, 100],
     crosstab: [480, 120],
+    map: [360, 240],
   };
   const text: Record<ElementKind, string> = {
     text: 'Label',
@@ -86,6 +87,7 @@ export function createElement(
     barcode: '{OrderID}',
     qrcode: 'https://example.com/{OrderID}',
     crosstab: '',
+    map: '',
   };
   const { style, format, ...rest } = overrides;
   return {
