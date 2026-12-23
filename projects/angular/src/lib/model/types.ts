@@ -165,6 +165,8 @@ export interface Group {
   id: string;
   field: string;
   direction: 'asc' | 'desc';
+  /** 'above' (default): the group header has its own line. 'inline': it prints beside the group's first detail row. */
+  headerPosition?: 'above' | 'inline';
 }
 
 export interface SortSpec {

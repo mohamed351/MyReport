@@ -45,6 +45,7 @@ public static class ReportJson
         if (c != null)
             c.Password = c.SavePassword && c.Password != "" && !c.IntegratedSecurity ? Dpapi + Protect(c.Password) : "";
         if (copy.RowRules is { Count: 0 }) copy.RowRules = null; // the designer's empty list: not written
+        foreach (var g in copy.Groups) if (g.HeaderPosition is "above" or "") g.HeaderPosition = null; // the default
         return JsonSerializer.Serialize(copy, Options);
     }
 

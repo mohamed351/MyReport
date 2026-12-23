@@ -167,18 +167,47 @@ export function paginate(report: ReportDefinition, inputRows: Row[], params: Par
     contentStart = y;
   };
 
+  // Group headers printed "in details" wait here and go beside the next detail row (nested ones beside the same row).
+  const inline: { band: Band; ctx: BandContext; height: number; items: PlacedElement[] }[] = [];
+  const hasTable = (b: Band) => b.elements.some((e) => (e.kind === 'table' && e.table) || (e.kind === 'crosstab' && e.crosstab));
+
+  /** Nothing to sit beside: print the waiting headers stacked, as if "above". */
+  function flushInline() {
+    for (const p of inline) {
+      if (y + p.height > bodyBottom && y > contentStart) startPage();
+      cur.bands.push({ band: p.band, top: y, ctx: p.ctx, height: p.height, items: p.items });
+      y += p.height;
+    }
+    inline.length = 0;
+  }
+
   /** Places a band; `canBreak` = may move to a new page when it doesn't fit. */
   function placeFlow(band: Band, ctx: BandContext, canBreak: boolean, keepWith = 0, pageRow?: Row) {
     if (band.height <= 0) return;
     const table = band.elements.find((e) => (e.kind === 'table' && e.table) || (e.kind === 'crosstab' && e.crosstab));
+    const pairs = inline.length > 0 && !table && (band.type === 'detail' || band.type === 'groupHeader');
+    if (!pairs) flushInline();
     if (table) return placeTable(band, table, ctx, canBreak);
     // a Detail row whose row rule changes the font is measured with that font, so it grows to fit
     const fontRules = band.type === 'detail' && !!report.rowRules?.some((r) => r.action === 'style' && changesFont(r));
     const layout = layoutBand(band, ctx, true, fontRules ? rowStyleFor(report, measureCtx(ctx)) : undefined);
-    if (canBreak && y + layout.height + keepWith > bodyBottom && y > contentStart) startPage();
-    cur.bands.push({ band, top: y, ctx, ...layout });
-    y += layout.height;
+    const need = pairs ? Math.max(layout.height, ...inline.map((p) => p.height)) : layout.height;
+    if (canBreak && y + need + keepWith > bodyBottom && y > contentStart) startPage();
+    cur.bands.push({ band, top: y, ctx, items: layout.items, height: need });
+    if (pairs) {
+      // the headers are drawn after the row, so a row-rule background does not cover them
+      for (const p of inline) cur.bands.push({ band: p.band, top: y, ctx: p.ctx, height: p.height, items: p.items });
+      inline.length = 0;
+    }
+    y += need;
     if (pageRow) cur.rows.push(pageRow);
+  }
+
+  /** A group header "in details" waits and is placed beside the next detail row. */
+  function holdInline(band: Band | undefined, ctx: BandContext) {
+    if (!band || band.height <= 0) return;
+    if (hasTable(band)) return place(band, ctx); // a table can't sit beside a row: print it above as usual
+    inline.push({ band, ctx, ...layoutBand(band, ctx, true) });
   }
 
   const place = (band: Band | undefined, ctx: BandContext, keepWith = 0, pageRow?: Row) => {
@@ -307,8 +336,11 @@ export function paginate(report: ReportDefinition, inputRows: Row[], params: Par
       parts[parts.length - 1].push(row);
     }
     for (const part of parts) {
-      place(visible('groupHeader', g.id), { ...base, row: part[0], rows: part, rowNumber }, detail?.height ?? 0);
+      const headerCtx = { ...base, row: part[0], rows: part, rowNumber };
+      if (g.headerPosition === 'inline') holdInline(visible('groupHeader', g.id), headerCtx);
+      else place(visible('groupHeader', g.id), headerCtx, detail?.height ?? 0);
       emit(level + 1, part);
+      flushInline(); // every row of the group was hidden: the header still prints
       place(visible('groupFooter', g.id), { ...base, row: part[part.length - 1], rows: part, rowNumber });
     }
   };

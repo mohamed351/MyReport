@@ -39,6 +39,7 @@ public sealed class RotationConverter : NullableConverter
     public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext? context) => new(new double?[] { 0, 45, 90, 180, 270 });
 }
 
+public sealed class HeaderPositionConverter : ChoiceConverter { protected override string[] Choices => ["above", "inline"]; }
 public sealed class OrientationConverter : ChoiceConverter { protected override string[] Choices => ["portrait", "landscape"]; }
 public sealed class PaperSizeConverter : ChoiceConverter { protected override string[] Choices => [.. PageSettings.Sizes.Select(s => s.Name)]; }
 public sealed class BgFitConverter : ChoiceConverter { protected override string[] Choices => ["cover", "contain", "stretch", "center"]; }

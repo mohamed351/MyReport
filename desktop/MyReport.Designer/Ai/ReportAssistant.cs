@@ -235,7 +235,7 @@ All sizes are pixels at 96 per inch. A4 portrait is 794 × 1123 with 38 px margi
 
 ## Bands
 Band types: reportHeader (once, at the start), pageHeader (top of every page), groupHeader (before each group), detail (once per data row), groupFooter (after each group), pageFooter (bottom of every page), reportFooter (once, at the end).
-- A group needs one band {"type":"groupHeader","groupId":<group id>} and one {"type":"groupFooter","groupId":<group id>}. The first group in "groups" is the outermost. To remove a group, remove it from "groups" and remove its two bands.
+- A group needs one band {"type":"groupHeader","groupId":<group id>} and one {"type":"groupFooter","groupId":<group id>}. The first group in "groups" is the outermost. A group may have "headerPosition": "inline" to print its header beside the group's first detail row instead of above (keep the header's elements left of the detail elements). To remove a group, remove it from "groups" and remove its two bands.
 - Column titles of a list belong in the pageHeader (so they repeat on every page) and the values in detail, at the same x and width, like Crystal Reports. Totals go in a groupFooter (per group) or the reportFooter (grand total).
 - Element x and y are relative to the band's top-left corner. Every element must fit inside its band: 0 ≤ x, x + w ≤ content width, 0 ≤ y, y + h ≤ band height. Make the band taller when needed. Avoid overlapping elements.
 - Band order in the array does not matter; the app lays them out in the order above.

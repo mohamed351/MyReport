@@ -237,7 +237,11 @@ public sealed class Group : JsonObject
     [Browsable(false)] public string Id { get; set; } = Defaults.Uid("grp");
     [TypeConverter(typeof(FieldNameConverter))] public string Field { get; set; } = "";
     [TypeConverter(typeof(DirectionConverter))] public string Direction { get; set; } = "asc";
-    public override string ToString() => $"{Field} {Direction}";
+    [TypeConverter(typeof(HeaderPositionConverter)),
+     Description("above (default): the group header prints on its own line above the details. inline: it prints beside the group's first detail row, on the same line.")]
+    public string? HeaderPosition { get; set; }
+    [JsonIgnore, Browsable(false)] public bool Inline => HeaderPosition == "inline";
+    public override string ToString() => $"{Field} {Direction}{(Inline ? " (in details)" : "")}";
 }
 
 public sealed class SortSpec : JsonObject
