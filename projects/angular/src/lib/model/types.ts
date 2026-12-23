@@ -248,6 +248,52 @@ export interface ReportDefinition {
   rowRules?: RowRule[];
   watermark?: Watermark;
   background?: PageBackground;
+  /** An interactive web dashboard over the report's data: tiles on a grid, filter drop-downs, click-to-filter, auto-refresh. */
+  dashboard?: DashboardSpec;
+}
+
+/**
+ * A dashboard: tiles placed on a grid of `columns` columns and rows `rowHeight` px tall. Every tile shows the rows that
+ * pass the dashboard's filters (drop-downs plus categories clicked on charts), so the tiles stay in step.
+ */
+export interface DashboardSpec {
+  /** Grid columns (default 12). */
+  columns: number;
+  /** Height of one grid row in px (default 80). */
+  rowHeight: number;
+  /** Space between tiles in px (default 12). */
+  gap?: number;
+  /** Reload the data every so many seconds; 0 or empty = never. */
+  refreshSeconds?: number;
+  /** Page background behind the tiles; empty = theme. */
+  background?: string;
+  /** Drop-down filters shown above the tiles. */
+  filters: DashboardFilter[];
+  tiles: DashboardTile[];
+}
+
+export interface DashboardFilter {
+  /** Data field filtered on. */
+  field: string;
+  /** Caption; empty = the field name. */
+  label?: string;
+}
+
+/**
+ * One tile. `el` is an ordinary report element (field = KPI number, text, chart, table, crosstab, map), so the
+ * designer's property editors work on it; its x/y/w/h are not used: the grid cell (x, y, w, h in grid units) is.
+ */
+export interface DashboardTile {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Caption at the top of the tile; empty = none (charts show their own title). */
+  title?: string;
+  /** KPI tiles: a smaller line under the number, a template like "{count()} orders". */
+  subtitle?: string;
+  el: ReportElement;
 }
 
 export type ParameterType = 'string' | 'number' | 'date' | 'boolean';

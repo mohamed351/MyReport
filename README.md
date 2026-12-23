@@ -27,6 +27,7 @@ helpers and a report-server API that the viewers above connect to with `server="
 - **Pictures**: uploaded, URLs, fields or parameters holding base64, hex or database bytes (`varbinary`, `image`, `bytea`); rotate them 0/45/90/180/270°. Page backgrounds rotate too, with opacity, front/behind layer, and "not printed" for pre-printed forms.
 - **Parameters**: pass values from your app or let users change them in the viewer's parameter bar.
 - **Viewer**: paging, zoom, find, bookmarks, thumbnails, print, and export to PDF (via print), HTML, CSV and `.report.json`.
+- **Dashboards**: a report can carry an interactive dashboard: KPI numbers, charts, tables, cross tables, maps and text on a grid. Viewers filter it with drop-downs and by clicking a bar, slice or cross-table header (Ctrl+click picks several), and it can reload its data every few seconds or minutes. In the web designer, switch to **📊 Dashboard** to add tiles, drag and resize them, or **✨ Auto-build** one from the data. The viewer opens such reports on the dashboard, with a button for the printable report. It works everywhere the viewer runs: Angular, React, web components and the ASP.NET Core / MVC report server.
 - **Templates**: a sales sample, a blank report, and 80 mm / 58 mm receipt layouts for thermal printers.
 - **Self-contained styles**: scoped under `.myreport`, with no stylesheet to import.
 

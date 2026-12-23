@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import type { ReportElement } from '../../model/types';
 import type { Row } from '../../engine/expressions';
 import { layoutChart } from '../../engine/chartLayout';
@@ -16,7 +16,7 @@ import { encodeQr } from '../../engine/qr';
       @for (p of prims(); track $index) {
         @switch (p.t) {
           @case ('path') {
-            <path [attr.d]="p.d" [attr.fill]="p.fill" [attr.stroke]="p.stroke ?? null" [attr.stroke-width]="p.sw ?? null" [attr.fill-opacity]="p.opacity ?? null">
+            <path [attr.d]="p.d" [attr.fill]="p.fill" [attr.stroke]="p.stroke ?? null" [attr.stroke-width]="p.sw ?? null" [attr.fill-opacity]="dim(p) ?? p.opacity ?? null" [style.cursor]="interactive() && p.cat !== undefined ? 'pointer' : null" (click)="onPick(p.cat, $event)">
               @if (p.title) { <title>{{ p.title }}</title> }
             </path>
           }
@@ -27,7 +27,7 @@ import { encodeQr } from '../../engine/qr';
             <polyline [attr.points]="p.points" fill="none" [attr.stroke]="p.stroke" [attr.stroke-width]="p.sw" stroke-linejoin="round" stroke-linecap="round" />
           }
           @case ('circle') {
-            <circle [attr.cx]="p.cx" [attr.cy]="p.cy" [attr.r]="p.r" [attr.fill]="p.fill" [attr.stroke]="p.stroke" [attr.stroke-width]="p.sw">
+            <circle [attr.cx]="p.cx" [attr.cy]="p.cy" [attr.r]="interactive() && p.cat !== undefined ? (p.r < 1 ? 7 : p.r + 1.5) : p.r" [attr.fill]="p.fill" [attr.fill-opacity]="interactive() && p.r < 1 ? 0 : dim(p)" [attr.stroke]="p.stroke" [attr.stroke-width]="p.sw" [style.cursor]="interactive() && p.cat !== undefined ? 'pointer' : null" (click)="onPick(p.cat, $event)">
               @if (p.title) { <title>{{ p.title }}</title> }
             </circle>
           }
@@ -42,6 +42,19 @@ import { encodeQr } from '../../engine/qr';
 export class ChartViewComponent {
   readonly el = input.required<ReportElement>();
   readonly rows = input<Row[]>([]);
+  /** Dashboards: marks are clickable (pick emits the category) and categories not in `selected` are dimmed. */
+  readonly interactive = input(false);
+  readonly selected = input<string[]>([]);
+  readonly pick = output<string>();
+  protected dim(p: { cat?: string }): number | null {
+    const sel = this.selected();
+    return sel.length && p.cat !== undefined && !sel.includes(p.cat) ? 0.28 : null;
+  }
+  protected onPick(cat: string | undefined, e: Event): void {
+    if (!this.interactive() || cat === undefined) return;
+    e.stopPropagation();
+    this.pick.emit(cat);
+  }
   readonly prims = computed(() => {
     const el = this.el();
     return el.chart ? layoutChart(el.chart, this.rows(), el.w, el.h, el.style.fontSize, el.style.color) : [];

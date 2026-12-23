@@ -84,6 +84,7 @@ export function overrideDataSource(ds: DataSourceDef, o: DataOverride | null): D
 
 function prune(r: ReportDefinition, s: Selection): Selection {
   const ids = new Set(r.bands.flatMap((b) => b.elements.map((e) => e.id)));
+  r.dashboard?.tiles.forEach((t) => ids.add(t.el.id)); // dashboard tiles are selected by their element
   return {
     elementIds: s.elementIds.filter((id) => ids.has(id)),
     bandId: r.bands.some((b) => b.id === s.bandId) ? s.bandId : null,
@@ -95,8 +96,14 @@ export function findElement(r: ReportDefinition, id: string): { band: Band; el: 
     const el = band.elements.find((e) => e.id === id);
     if (el) return { band, el };
   }
+  // A dashboard tile's element: a stand-in band that holds the tiles' elements (nothing grows it).
+  const tile = r.dashboard?.tiles.find((t) => t.el.id === id);
+  if (tile) return { band: { id: DASHBOARD_BAND, type: 'detail', height: 1e6, visible: true, elements: r.dashboard!.tiles.map((t) => t.el) }, el: tile.el };
   return null;
 }
+
+/** The band id findElement reports for a dashboard tile's element. */
+export const DASHBOARD_BAND = '$dashboard';
 
 /**
  * All designer/viewer state: the report (with undo/redo), selection, view options and loaded data.
@@ -108,6 +115,8 @@ export class DesignerStore {
   readonly selection = signal<Selection>({ elementIds: [], bandId: null });
   readonly zoom = signal(1);
   readonly snap = signal(true);
+  /** Designer: editing the report's dashboard instead of its bands. */
+  readonly dashboardMode = signal(false);
   readonly data = signal<DataState>({ rows: [], fields: [], status: 'idle' });
   /** localStorage key the report is autosaved to; null = no autosave. */
   readonly persistKey = signal<string | null>(null);

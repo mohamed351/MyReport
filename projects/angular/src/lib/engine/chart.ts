@@ -20,17 +20,10 @@ export function chartData(spec: ChartSpec, rows: Row[]): ChartData {
   const fields = (spec.valueFields.filter(Boolean).length ? spec.valueFields.filter(Boolean) : ['']).slice(0, pie ? 1 : MAX_SERIES);
 
   const groups = new Map<string, Row[]>();
-  const dateGroup = spec.categoryField && spec.dateGroup && ['day', 'month', 'quarter', 'year'].includes(spec.dateGroup) ? spec.dateGroup : null;
+  const dateGroup = chartDateGroup(spec);
   const bucketOf = new Map<string, number>(); // date buckets: their start, for time order
   for (const r of rows) {
-    const value = spec.categoryField ? getPath(r, spec.categoryField) : undefined;
-    let key: string;
-    const d = dateGroup ? toDate(value) : null;
-    if (dateGroup && d) {
-      const start = dateBucket(d, dateGroup);
-      key = dateBucketLabel(start, dateGroup);
-      bucketOf.set(key, start.getTime());
-    } else key = spec.categoryField ? String(value ?? '(blank)') : 'All';
+    const key = chartCategory(spec, r, dateGroup, bucketOf);
     let g = groups.get(key);
     if (!g) groups.set(key, (g = []));
     g.push(r);
@@ -72,6 +65,26 @@ export function chartData(spec: ChartSpec, rows: Row[]): ChartData {
   };
 }
 
+type DateUnit = 'day' | 'month' | 'quarter' | 'year';
+const chartDateGroup = (spec: ChartSpec): DateUnit | null =>
+  spec.categoryField && spec.dateGroup && ['day', 'month', 'quarter', 'year'].includes(spec.dateGroup) ? (spec.dateGroup as DateUnit) : null;
+
+/**
+ * The category a row falls in on a chart: the category field's value, or its date bucket label ("Jan 2026") when the
+ * chart groups dates. Dashboards use it to filter rows by a clicked bar or slice.
+ */
+export function chartCategory(spec: ChartSpec, row: Row, dateGroup = chartDateGroup(spec), bucketOf?: Map<string, number>): string {
+  const value = spec.categoryField ? getPath(row, spec.categoryField) : undefined;
+  const d = dateGroup ? toDate(value) : null;
+  if (dateGroup && d) {
+    const start = dateBucket(d, dateGroup);
+    const key = dateBucketLabel(start, dateGroup);
+    bucketOf?.set(key, start.getTime());
+    return key;
+  }
+  return spec.categoryField ? String(value ?? '(blank)') : 'All';
+}
+
 /** A category value as a date: Date objects, ISO strings ("2026-01-05" as a local day) and OData "/Date(…)/". */
 function toDate(v: unknown): Date | null {
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
@@ -98,10 +111,20 @@ export function dateBucketLabel(start: Date, unit: 'day' | 'month' | 'quarter' |
   switch (unit) {
     case 'year': return String(start.getFullYear());
     case 'quarter': return `Q${Math.floor(start.getMonth() / 3) + 1} ${start.getFullYear()}`;
-    case 'month': return start.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
-    default: return formatDate(start);
+    default: {
+      // locale formatting is slow and runs once per row: remember the labels (few distinct days/months)
+      const k = unit + start.getTime();
+      let s = bucketLabels.get(k);
+      if (s === undefined) {
+        s = unit === 'month' ? start.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : formatDate(start);
+        if (bucketLabels.size > 5000) bucketLabels.clear();
+        bucketLabels.set(k, s);
+      }
+      return s;
+    }
   }
 }
+const bucketLabels = new Map<string, string>();
 
 /** Pie slice colors: one fixed-order hue per category, "Other" in neutral gray. */
 export const sliceColor = (name: string, i: number) => (name === 'Other' ? OTHER_COLOR : SERIES_COLORS[i % MAX_SERIES]);

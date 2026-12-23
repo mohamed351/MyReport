@@ -71,6 +71,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
       </section>
     }
 
+    @if (!tile()) {
     <section>
       <h4>Layout</h4>
       <div class="grid2">
@@ -114,6 +115,7 @@ const NUMERIC_FORMATS = ['number', 'currency', 'percent'];
         </div>
       </div>
     </section>
+    }
 
     @if (isTable()) {
       <rpt-table-props [el]="e" />
@@ -267,6 +269,8 @@ export class ElementPropsComponent {
   protected readonly store = inject(DesignerStore);
   readonly el = input.required<ReportElement>();
   readonly count = input(1);
+  /** A dashboard tile's element: the grid places it, so position and size are not shown. */
+  readonly tile = input(false);
 
   protected readonly formatKinds = FORMAT_KINDS;
   protected readonly numericFormats = NUMERIC_FORMATS;
@@ -336,6 +340,7 @@ export class ElementPropsComponent {
             // Keep the element inside its band: grow the band to fit a new Y/height.
             b.height = Math.max(b.height, e.y + e.h);
           }
+      for (const t of r.dashboard?.tiles ?? []) if (ids.includes(t.el.id)) fn(t.el);
     });
   }
 
