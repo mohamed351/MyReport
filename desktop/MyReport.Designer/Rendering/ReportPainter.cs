@@ -240,6 +240,49 @@ public static class ReportPainter
     public static void DrawElement(Graphics g, ReportElement el, RectangleF r, string content, TableRenderData? table, IReadOnlyList<Row>? rows, bool design)
     {
         if (r.Width <= 0 || r.Height <= 0) return;
+        var alpha = el.Style.Alpha;
+        if (alpha >= 0.999f) { DrawElementCore(g, el, r, content, table, rows, design); return; }
+        if (alpha <= 0.001f) return;
+        DrawTranslucent(g, r, alpha, dg => DrawElementCore(dg, el, r, content, table, rows, design));
+    }
+
+    /// <summary>
+    /// Draws into an offscreen bitmap at the target's device resolution, then onto <paramref name="g"/> with
+    /// <paramref name="alpha"/>, so the whole element (text, borders, images, charts) lets what is behind show through.
+    /// </summary>
+    private static void DrawTranslucent(Graphics g, RectangleF r, float alpha, Action<Graphics> draw)
+    {
+        var pts = new[] { new PointF(r.Left, r.Top), new PointF(r.Right, r.Bottom) };
+        g.TransformPoints(System.Drawing.Drawing2D.CoordinateSpace.Device, System.Drawing.Drawing2D.CoordinateSpace.World, pts);
+        var w = Math.Abs(pts[1].X - pts[0].X);
+        var h = Math.Abs(pts[1].Y - pts[0].Y);
+        var cap = 4000f / Math.Max(1, Math.Max(w, h)); // very large print areas: keep memory sane
+        if (cap < 1) { w *= cap; h *= cap; }
+        var bw = Math.Max(1, (int)Math.Ceiling(w));
+        var bh = Math.Max(1, (int)Math.Ceiling(h));
+        using var bmp = new Bitmap(bw, bh, PixelFormat.Format32bppPArgb);
+        using (var bg = Graphics.FromImage(bmp))
+        {
+            bg.SmoothingMode = g.SmoothingMode;
+            bg.TextRenderingHint = g.TextRenderingHint == System.Drawing.Text.TextRenderingHint.ClearTypeGridFit
+                ? System.Drawing.Text.TextRenderingHint.AntiAliasGridFit // ClearType needs an opaque background
+                : g.TextRenderingHint;
+            bg.InterpolationMode = g.InterpolationMode;
+            bg.ScaleTransform(bw / r.Width, bh / r.Height);
+            bg.TranslateTransform(-r.Left, -r.Top);
+            draw(bg);
+        }
+        using var attrs = new ImageAttributes();
+        attrs.SetColorMatrix(new ColorMatrix { Matrix33 = alpha });
+        var state = g.Save();
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+        g.DrawImage(bmp, [r.Location, new PointF(r.Right, r.Top), new PointF(r.Left, r.Bottom)], new RectangleF(0, 0, bw, bh), GraphicsUnit.Pixel, attrs);
+        g.Restore(state);
+    }
+
+    private static void DrawElementCore(Graphics g, ReportElement el, RectangleF r, string content, TableRenderData? table, IReadOnlyList<Row>? rows, bool design)
+    {
         var s = el.Style;
         switch (el.Kind)
         {

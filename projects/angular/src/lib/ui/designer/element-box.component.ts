@@ -125,6 +125,8 @@ export class ElementBoxComponent {
       width: el.w,
       height: this.height() ?? el.h,
       boxSizing: 'border-box',
+      // see-through element: what lies behind shows
+      opacity: s.opacity != null && s.opacity < 1 ? Math.max(0, s.opacity) : undefined,
     };
     const radius = s.radius && s.radius > 0 ? s.radius : undefined; // rounded corners
     if (el.kind === 'rect') {

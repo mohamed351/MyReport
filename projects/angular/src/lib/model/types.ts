@@ -29,6 +29,8 @@ export interface ElementStyle {
   padding: number;
   /** Rounded corners in px (text, fields and rectangles); 0 or empty = square. Also set by the desktop designer. */
   radius?: number;
+  /** See-through 0–1 (empty = solid): what lies behind the element shows. Colors may also carry alpha (#rrggbbaa). */
+  opacity?: number;
 }
 
 export type FormatKind = 'none' | 'number' | 'currency' | 'percent' | 'date' | 'datetime' | 'time';

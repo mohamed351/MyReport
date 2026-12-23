@@ -45,6 +45,9 @@ public sealed class ElementStyle : JsonObject
     [Description("Rounded corners: the corner radius in pixels (used when the border is on all sides, and for the fill).")]
     public double? Radius { get; set; }
     public double Padding { get; set; } = 2;
+    [Description("See-through: 1 (or empty) = solid, 0.5 = half transparent, so what lies behind shows. Colors can also carry their own alpha, e.g. #1f3a6880.")]
+    public double? Opacity { get; set; }
+    [JsonIgnore, Browsable(false)] public float Alpha => (float)Math.Clamp(Opacity ?? 1, 0, 1);
     public override string ToString() => $"{FontFamily.Split(',')[0].Trim()} {FontSize}{(Bold ? " bold" : "")}";
     public ElementStyle Copy() => (ElementStyle)MemberwiseClone();
 }

@@ -144,6 +144,7 @@ public static class HtmlReportRenderer
         var el = it.El;
         var s = el.Style;
         var box = Inv($"left:{el.X}px;top:{it.Top}px;width:{el.W}px;height:{it.Height}px;");
+        if (s.Opacity is double op && op < 1) box += Inv($"opacity:{Math.Clamp(op, 0, 1)};");
         switch (el.Kind)
         {
             case "text":

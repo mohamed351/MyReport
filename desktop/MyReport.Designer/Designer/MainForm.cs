@@ -265,7 +265,15 @@ public sealed class MainForm : Form
         color.Click += (_, _) => PickColor(true);
         var back = new ToolStripButton(Theme.Icon(Theme.G.Fill, Theme.Accent)) { ToolTipText = "Fill color", DisplayStyle = ToolStripItemDisplayStyle.Image, Padding = new Padding(3) };
         back.Click += (_, _) => PickColor(false);
-        fmt.Items.AddRange([color, back, new ToolStripSeparator()]);
+        var opacity = new ToolStripDropDownButton("Opacity") { ToolTipText = "See-through: let what lies behind the element show", DisplayStyle = ToolStripItemDisplayStyle.Text };
+        foreach (var pct in new[] { 100, 85, 70, 50, 30, 15 })
+            opacity.DropDownItems.Add(pct == 100 ? "100 % (solid)" : $"{pct} %", null, (_, _) => ApplyStyle(s => s.Opacity = pct == 100 ? null : pct / 100.0));
+        opacity.DropDownOpening += (_, _) =>
+        {
+            var cur = _surface.Selected.Count > 0 ? (int)Math.Round(_surface.Selected[0].Style.Alpha * 100) : -1;
+            foreach (ToolStripMenuItem i in opacity.DropDownItems) i.Checked = i.Text!.StartsWith(cur + " ");
+        };
+        fmt.Items.AddRange([color, back, opacity, new ToolStripSeparator()]);
         foreach (var (text, how) in new[] { ("Align lefts", "left"), ("Align tops", "top"), ("Same width", "width") })
         {
             var b = new ToolStripButton(text) { ToolTipText = "Align the selection to the first selected element" };
@@ -894,9 +902,9 @@ public sealed class MainForm : Form
         color.Click += (_, _) =>
         {
             if (_surface.Selected.Count == 0) return;
-            using var d = new ColorDialog { FullOpen = true, Color = ReportPainter.ParseColor(_surface.Selected[0].Style.BorderColor) };
+            using var d = new ColorAlphaForm(_surface.Selected[0].Style.BorderColor);
             if (d.ShowDialog(this) != DialogResult.OK) return;
-            var hex = ReportPainter.ToHex(d.Color);
+            var hex = d.Value;
             ApplyStyle(s => { s.BorderColor = hex; if (s.BorderWidth <= 0) s.BorderWidth = 1; });
         };
         menu.DropDownItems.AddRange([width, dash, round, color]);
@@ -931,9 +939,10 @@ public sealed class MainForm : Form
     private void PickColor(bool text)
     {
         if (_surface.Selected.Count == 0) return;
-        using var d = new ColorDialog { FullOpen = true };
+        var first = _surface.Selected[0].Style;
+        using var d = new ColorAlphaForm(text ? first.Color : first.Background);
         if (d.ShowDialog(this) != DialogResult.OK) return;
-        var hex = ReportPainter.ToHex(d.Color);
+        var hex = d.Value;
         ApplyStyle(s => { if (text) s.Color = hex; else s.Background = hex; });
     }
 

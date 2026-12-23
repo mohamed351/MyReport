@@ -8,7 +8,7 @@ using MyReport.Model;
 
 namespace MyReport.Designer;
 
-/// <summary>Color strings ("#1f3a68", "transparent") with the Windows color dialog.</summary>
+/// <summary>Color strings ("#1f3a68", "#1f3a6880" half transparent, "transparent") with a color + opacity dialog.</summary>
 public sealed class ColorStringEditor : UITypeEditor
 {
     public override UITypeEditorEditStyle GetEditStyle(ITypeDescriptorContext? context) => UITypeEditorEditStyle.Modal;
@@ -23,17 +23,22 @@ public sealed class ColorStringEditor : UITypeEditor
             e.Graphics.DrawLine(Pens.Red, e.Bounds.Left, e.Bounds.Bottom, e.Bounds.Right, e.Bounds.Top);
             return;
         }
+        if (c.A < 255)
+        {
+            // checkerboard under a see-through color
+            e.Graphics.FillRectangle(Brushes.White, e.Bounds);
+            var half = new Size(Math.Max(1, e.Bounds.Width / 4), Math.Max(1, e.Bounds.Height / 2));
+            for (var i = 0; i < 4; i++)
+                e.Graphics.FillRectangle(Brushes.LightGray, e.Bounds.Left + i * half.Width, e.Bounds.Top + (i % 2) * half.Height, half.Width, half.Height);
+        }
         using var b = new SolidBrush(c);
         e.Graphics.FillRectangle(b, e.Bounds);
     }
 
     public override object? EditValue(ITypeDescriptorContext? context, IServiceProvider provider, object? value)
     {
-        using var dlg = new ColorDialog { FullOpen = true, AnyColor = true };
-        var c = ReportPainter.ParseColor(value as string);
-        if (!c.IsEmpty) dlg.Color = c;
-        if (dlg.ShowDialog() != DialogResult.OK) return value;
-        return ReportPainter.ToHex(dlg.Color);
+        using var dlg = new ColorAlphaForm(value as string);
+        return dlg.ShowDialog() == DialogResult.OK ? dlg.Value : value;
     }
 }
 
