@@ -145,6 +145,8 @@ public sealed class ChartSpec : JsonObject
     [Editor(Ed.StringList, Ed.Base), Description("One series per value field (pie and doughnut use the first).")] public List<string> ValueFields { get; set; } = new();
     [TypeConverter(typeof(AggregateConverter))] public string Aggregate { get; set; } = "sum";
     [TypeConverter(typeof(ChartSortConverter))] public string Sort { get; set; } = "none";
+    [TypeConverter(typeof(DateGroupConverter)), Description("When the category is a date: one bar or point per day, month, quarter or year (in time order). none = each value.")]
+    public string? DateGroup { get; set; }
     public int MaxCategories { get; set; } = 12;
     public bool ShowLegend { get; set; } = true;
     public bool ShowValues { get; set; }

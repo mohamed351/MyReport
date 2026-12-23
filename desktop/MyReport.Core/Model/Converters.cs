@@ -19,6 +19,7 @@ public sealed class FormatKindConverter : ChoiceConverter { protected override s
 public sealed class ChartTypeConverter : ChoiceConverter { protected override string[] Choices => ["bar", "hbar", "line", "area", "pie", "doughnut"]; }
 public sealed class AggregateConverter : ChoiceConverter { protected override string[] Choices => ["sum", "count", "avg", "min", "max"]; }
 public sealed class ChartSortConverter : ChoiceConverter { protected override string[] Choices => ["none", "category", "valueDesc", "valueAsc"]; }
+public sealed class DateGroupConverter : ChoiceConverter { protected override string[] Choices => ["none", "day", "month", "quarter", "year"]; }
 public sealed class SymbologyConverter : ChoiceConverter { protected override string[] Choices => ["code128", "ean13"]; }
 public sealed class EccConverter : ChoiceConverter { protected override string[] Choices => ["L", "M", "Q", "H"]; }
 public sealed class DirectionConverter : ChoiceConverter { protected override string[] Choices => ["asc", "desc"]; }

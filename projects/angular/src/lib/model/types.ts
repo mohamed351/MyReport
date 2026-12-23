@@ -335,6 +335,8 @@ export interface ChartSpec {
   valueFields: string[];
   aggregate: AggregateKind;
   sort: 'none' | 'category' | 'valueDesc' | 'valueAsc';
+  /** When the category is a date: one category per day, month, quarter or year, in time order. */
+  dateGroup?: 'day' | 'month' | 'quarter' | 'year';
   /** Extra categories fold into "Other". */
   maxCategories: number;
   showLegend: boolean;

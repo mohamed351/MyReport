@@ -71,6 +71,17 @@ abstract class SpecEditor {
           </select>
         </div>
       </label>
+      <label class="prop-row" title="When the category is a date: one bar or point per day, month, quarter or year, in time order"><span>Dates by</span>
+        <div class="prop-value">
+          <select [ngModel]="c.dateGroup ?? ''" (ngModelChange)="edit(set('dateGroup', $event || undefined))">
+            <option value="">Each value</option>
+            <option value="day">Day</option>
+            <option value="month">Month</option>
+            <option value="quarter">Quarter</option>
+            <option value="year">Year</option>
+          </select>
+        </div>
+      </label>
       <label class="prop-row"><span>Max items</span>
         <div class="prop-value"><input type="number" min="1" [ngModel]="c.maxCategories" (ngModelChange)="positive($event, setMax)" /></div>
       </label>
